@@ -1390,6 +1390,36 @@ body:has(.vc-more[open]) #f1c-chat-bubble, body:has(.vc-more[open]) #f1c-bot-say
 /* by model */
 .grp-wrap { display:none; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px; }
 .grp-wrap.on { display:grid; }
+/* 🧊 the 3D yard */
+.yd { margin:0 0 14px; border-radius:22px; overflow:hidden; border:1px solid rgba(56,189,248,.25); background:#060a16; box-shadow:0 18px 40px rgba(0,0,0,.35); }
+.yd[hidden] { display:none !important; }
+.yd-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; padding:10px 12px; background:rgba(15,23,42,.92); border-bottom:1px solid rgba(255,255,255,.06); }
+.yd-chips, .yd-acts { display:flex; flex-wrap:wrap; gap:6px; }
+.yd-bar button { height:34px; padding:0 12px; border-radius:11px; border:1px solid rgba(255,255,255,.1); background:rgba(255,255,255,.05); color:#cbd5e1; font:inherit; font-size:12.5px; font-weight:800; cursor:pointer; white-space:nowrap; }
+.yd-bar button[hidden] { display:none; }
+.yd-bar button.on { background:rgba(56,189,248,.18); border-color:rgba(56,189,248,.6); color:#e0f2fe; }
+.yd-bar button b { margin-inline-start:3px; color:#fff; }
+.yd-bar button b:empty { display:none; }
+.yd-bar button:disabled { opacity:.5; cursor:default; }
+.yd-stage { position:relative; height:min(64vh,560px); min-height:340px; }
+.yd-cv { display:block; width:100%; height:100%; outline:none; }
+.yd-load { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:10px; color:#94a3b8; font-weight:800; font-size:14px; }
+.yd-load[hidden] { display:none; }
+.yd-load i { width:22px; height:22px; border-radius:50%; border:3px solid rgba(56,189,248,.25); border-top-color:#38bdf8; animation:ydSpin .8s linear infinite; }
+@keyframes ydSpin { to { transform:rotate(360deg); } }
+.yd-hint { position:absolute; bottom:10px; inset-inline-start:10px; max-width:calc(100% - 20px); padding:6px 11px; border-radius:999px; background:rgba(2,6,23,.72); color:#cbd5e1; font-size:11.5px; font-weight:700; pointer-events:none; }
+.yd-cap { position:absolute; top:12px; left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100% - 24px); display:none; padding:9px 16px; border-radius:16px; background:rgba(2,6,23,.86); border:1px solid rgba(56,189,248,.4); color:#f1f5f9; font-size:13.5px; font-weight:800; text-align:center; pointer-events:none; }
+.yd-cap.on { display:block; }
+.yd-cap small { display:block; margin-top:2px; color:#94a3b8; font-size:11.5px; font-weight:700; }
+.yd-x { position:absolute; top:10px; inset-inline-end:10px; width:42px; height:42px; border-radius:50%; border:1px solid rgba(255,255,255,.18); background:rgba(2,6,23,.75); color:#fff; font-size:17px; cursor:pointer; display:none; }
+.yd-leg { display:flex; flex-wrap:wrap; gap:6px 14px; padding:9px 12px; font-size:11.5px; color:#94a3b8; font-weight:700; border-top:1px solid rgba(255,255,255,.05); }
+.yd-leg i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-inline-end:6px; vertical-align:-1px; }
+.yd.full { position:fixed; inset:0; z-index:1100; margin:0; border-radius:0; border:0; display:flex; flex-direction:column; }
+.yd.full .yd-stage { flex:1; height:auto; min-height:0; }
+.yd.full .yd-x { display:block; }
+.yd.full .yd-cap { top:62px; }
+body.yd-on-full { overflow:hidden; }
+body.yd-on-full #f1c-chat-bubble, body.yd-on-full .np-tab { display:none !important; }
 .inventory-grid.view-groups { display:none; }
 .grp { text-align:start; padding:14px; border-radius:18px; background:rgba(15,23,42,.88); border:1px solid rgba(255,255,255,.08); cursor:pointer; font:inherit; color:#f1f5f9; display:flex; flex-direction:column; gap:10px; transition:border-color .2s, transform .2s; }
 .grp:hover { border-color:rgba(147,51,234,.5); transform:translateY(-2px); }
@@ -1872,6 +1902,34 @@ body:has(#npCard.on) #f1c-chat-bubble { opacity:0; pointer-events:none; }
     </div>
 
     <div class="heat-leg" id="heatLeg" hidden><span><?= $lang === 'ar' ? 'جديدة' : 'New' ?></span><i></i><span><?= $lang === 'ar' ? '+90 يوماً' : '90+ days' ?></span></div>
+    <?php if (!empty($availableCarsList)):
+        $yardLL = [];   // 🧊 the 3D yard: where each branch is («مواقع الفروع»), for its real direction from the others
+        try { foreach ($pdo->query("SELECT name, lat, lng FROM branches") as $yb) if (is_numeric($yb['lat'] ?? null) && is_numeric($yb['lng'] ?? null) && ((float)$yb['lat'] || (float)$yb['lng'])) $yardLL[(string)$yb['name']] = [(float)$yb['lat'], (float)$yb['lng']]; } catch (Throwable $e) {} ?>
+    <div class="yd" id="yd" hidden data-ll="<?= htmlspecialchars(json_encode($yardLL), ENT_QUOTES) ?>">
+        <div class="yd-bar">
+            <div class="yd-chips" id="ydChips" role="group">
+                <button type="button" data-f="all" class="on"><?= $lang === 'ar' ? 'الكل' : 'All' ?> <b></b></button>
+                <button type="button" data-f="res">🔒 <?= $lang === 'ar' ? 'المحجوزة' : 'Reserved' ?> <b></b></button>
+                <button type="button" data-f="old">⏳ <?= $lang === 'ar' ? 'أكثر من 60 يوماً' : '60+ days' ?> <b></b></button>
+                <button type="button" data-f="road">🚚 <?= $lang === 'ar' ? 'في الطريق' : 'On the road' ?> <b></b></button>
+                <button type="button" data-f="isNew">✨ <?= $lang === 'ar' ? 'الجديدة' : 'New' ?> <b></b></button>
+            </div>
+            <div class="yd-acts">
+                <button type="button" id="ydTop" aria-pressed="false">⬇ <?= $lang === 'ar' ? 'من أعلى' : 'From above' ?></button>
+                <button type="button" id="ydPlay">▶ <?= $lang === 'ar' ? 'ما تحرّك اليوم' : 'What moved today' ?></button>
+                <button type="button" id="ydFull">⤢ <?= $lang === 'ar' ? 'ملء الشاشة' : 'Full screen' ?></button>
+                <button type="button" id="yd2d">⬜ <?= $lang === 'ar' ? 'مسطح' : 'Flat' ?></button>
+            </div>
+        </div>
+        <div class="yd-stage" id="ydStage">
+            <div class="yd-load" id="ydLoad"><i></i><?= $lang === 'ar' ? 'جاري تحميل الساحة…' : 'Loading the yard…' ?></div>
+            <div class="yd-cap" id="ydCap" aria-live="polite"></div>
+            <div class="yd-hint" id="ydHint"></div>
+            <button type="button" class="yd-x" id="ydX" aria-label="<?= $lang === 'ar' ? 'إغلاق' : 'Close' ?>">✕</button>
+        </div>
+        <div class="yd-leg"><span><i style="background:#fbbf24"></i><?= $lang === 'ar' ? 'محجوزة' : 'Reserved' ?></span><span><i style="background:#ef4444"></i><?= $lang === 'ar' ? 'أكثر من 60 يوماً في المخزون' : '60+ days in stock' ?></span><span><i style="background:#22d3ee"></i><?= $lang === 'ar' ? 'جديدة (3 أيام أو أقل)' : 'New (3 days or less)' ?></span><span><i style="background:#38bdf8"></i><?= $lang === 'ar' ? 'في الطريق — لم يؤكدها الفرع بعد' : 'On its way — not confirmed yet' ?></span></div>
+    </div>
+    <?php endif; ?>
     <div class="grp-wrap" id="grpWrap"></div>
     <div class="inventory-grid" id="invGrid">
 
@@ -3313,7 +3371,7 @@ priceLine + '\n' +
             wrap.classList.toggle('on', v === 'groups' || v === 'map');
             wrap.classList.toggle('map', v === 'map');
             if (v === 'groups') buildGroups();
-            if (v === 'map') buildMap();
+            if (v === 'map') { if (!ydShow()) buildMap(); } else ydHide();
         }
         /* 🗺 branch map: every branch is a lot, every car a dot in its own colour.
            gold ring = reserved · red pulse = 60+ days · ✨ = new · 🚚 = on its way and not confirmed yet */
@@ -3326,7 +3384,8 @@ priceLine + '\n' +
                 lots[b].push(c);
             });
             order.sort(function (a, b) { return lots[b].length - lots[a].length; });
-            var rpBar = '<div class="rp-bar"><button type="button" class="rp-go" id="rpGo">▶ ' + (AR ? 'ما تحرّك اليوم' : 'What moved today') + '</button><span class="rp-cap" id="rpCap"></span></div>';
+            var rpBar = '<div class="rp-bar"><button type="button" class="rp-go" id="rpGo">▶ ' + (AR ? 'ما تحرّك اليوم' : 'What moved today') + '</button>'
+                + (ydCan() ? '<button type="button" class="rp-go" id="ydTo3d">🧊 ' + (AR ? 'ثلاثي الأبعاد' : '3D yard') + '</button>' : '') + '<span class="rp-cap" id="rpCap"></span></div>';
             wrap.innerHTML = order.length ? rpBar + order.map(function (b) {
                 var cars = lots[b], res = 0, old = 0, road = 0;
                 var dots = cars.map(function (c, i) {
@@ -3392,6 +3451,136 @@ priceLine + '\n' +
             hb.addEventListener('click', function () { setHeat(!hb.classList.contains('on')); });
             try { if (localStorage.getItem('f1cDashHeat') === '1') setHeat(true); } catch (e) {}
         })();
+        /* 🧊 «ساحة الفروع ثلاثية الأبعاد»: the branch map as a 3D car yard (yard3d.js — loaded only here, only on a device that can run it) */
+        var yd = document.getElementById('yd'), yard = null, ydBusy = false, ydFailed = false, ydTopOn = false;
+        var coarse = false; try { coarse = matchMedia('(pointer: coarse)').matches; } catch (e) {}
+        function ydPref() { try { return localStorage.getItem('f1cYard3d') || ''; } catch (e) { return ''; } }
+        function ydCan() {
+            if (!yd || ydFailed) return false;
+            if (ydPref() === 'force') return true;
+            try {
+                if ((navigator.hardwareConcurrency || 4) < 4) return false;
+                if (navigator.deviceMemory && navigator.deviceMemory < 3) return false;
+                var c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl'));
+            } catch (e) { return false; }
+        }
+        function ydWant() { return ydCan() && ydPref() !== '2d'; }
+        function ydData() {   // every car on the page, by branch (the filters only dim them, so the yard never jumps around)
+            var ll = {}; try { ll = JSON.parse(yd.dataset.ll || '{}'); } catch (e) {}
+            var lots = {}, order = [];
+            grid.querySelectorAll('.vehicle-card[data-id]').forEach(function (c) {
+                var k = c.dataset.branch || '?', d = +c.dataset.days;
+                if (!lots[k]) { lots[k] = { key: k, label: c.dataset.branchLabel || k, ll: ll[k] || null, cars: [] }; order.push(k); }
+                lots[k].cars.push({ id: +c.dataset.id, hex: c.dataset.hex || '#64748b', title: (c.dataset.title || '') + ' ' + (c.dataset.year || ''),
+                    res: c.dataset.status === 'reserved', old: d >= 60, isNew: d >= 0 && d <= 3, road: c.dataset.road === '1' });
+            });
+            order.sort(function (a, b) { return lots[b].cars.length - lots[a].cars.length; });
+            return { lots: order.map(function (k) { return lots[k]; }) };
+        }
+        function ydMatch() {   // the cars the search and filters leave (null = all of them)
+            var all = grid.querySelectorAll('.vehicle-card[data-id]'), ids = [];
+            all.forEach(function (c) { if (c.style.display !== 'none') ids.push(+c.dataset.id); });
+            return ids.length === all.length ? null : ids;
+        }
+        function ydHint() {
+            var h = document.getElementById('ydHint'); if (!h) return;
+            var full = yd.classList.contains('full');
+            h.textContent = AR ? (full ? (coarse ? '👆 إصبع للتدوير · إصبعان للتكبير والتحريك · اضغط سيارة لعرضها' : '🖱 اسحب للتدوير · العجلة للتكبير · اضغط سيارة لعرضها')
+                                       : (coarse ? '👆 اضغط سيارة لعرضها · ⤢ ملء الشاشة للتدوير والتكبير' : '🖱 اسحب للتدوير · Ctrl + العجلة للتكبير · اضغط سيارة لعرضها'))
+                               : (full ? (coarse ? '👆 One finger turns · two zoom and move · tap a car to open it' : '🖱 Drag to turn · wheel to zoom · click a car to open it')
+                                       : (coarse ? '👆 Tap a car to open it · ⤢ full screen to turn and zoom' : '🖱 Drag to turn · Ctrl + wheel to zoom · click a car to open it'));
+        }
+        function ydChips() {
+            if (!yard) return;
+            var k = yard.counts();
+            document.querySelectorAll('#ydChips button').forEach(function (b) {
+                var f = b.dataset.f, n = f === 'all' ? k.all : (k[f] || 0);
+                b.querySelector('b').textContent = n; b.hidden = f !== 'all' && !n;
+            });
+        }
+        function ydStart() {
+            try {
+                yard = F1Yard.create(document.getElementById('ydStage'), { ar: AR, onPick: function (id) { if (window.F1Peek) F1Peek(id); }, onFail: ydFail });
+                yard.set(ydData());
+                var m = ydMatch(); if (m) yard.match(m);
+                if (ydTopOn) yard.view('top');
+                ydChips(); ydHint();
+                document.getElementById('ydLoad').hidden = true;
+            } catch (e) { ydFail(); }
+        }
+        function ydFail() {   // no 3D on this device after all: the flat map, as before
+            ydFailed = true;
+            if (yard) { try { yard.destroy(); } catch (e) {} yard = null; }
+            ydFull(false); if (yd) yd.hidden = true;
+            if (view === 'map') { wrap.classList.add('on'); buildMap(); }
+        }
+        function ydShow() {   // → true when the 3D yard stands in for the flat map
+            if (!ydWant()) return false;
+            yd.hidden = false; wrap.classList.remove('on'); ydHint();
+            if (yard) { yard.pause(false); yard.match(ydMatch()); return true; }
+            if (window.F1Yard) { ydStart(); return true; }
+            if (!document.getElementById('ydScript')) {
+                var sc = document.createElement('script'); sc.id = 'ydScript'; sc.src = 'yard3d.js?v=1'; sc.async = true;
+                sc.onload = function () { if (!window.F1Yard) ydFail(); else if (view === 'map' && !yard) ydStart(); };
+                sc.onerror = ydFail;
+                document.head.appendChild(sc);
+            }
+            return true;
+        }
+        function ydHide() { if (yard) { yard.stop(); yard.pause(true); } ydFull(false); if (yd) yd.hidden = true; }
+        function ydFull(on) {
+            if (!yd) return;
+            yd.classList.toggle('full', !!on); document.body.classList.toggle('yd-on-full', !!on);
+            if (yard) yard.full(!!on);
+            ydHint();
+        }
+        if (yd) {
+            document.getElementById('ydChips').addEventListener('click', function (e) {
+                var b = e.target.closest('button[data-f]'); if (!b || !yard) return;
+                document.querySelectorAll('#ydChips button').forEach(function (x) { x.classList.toggle('on', x === b); });
+                yard.focus(b.dataset.f);
+            });
+            document.getElementById('ydTop').addEventListener('click', function () {
+                ydTopOn = !ydTopOn; this.classList.toggle('on', ydTopOn); this.setAttribute('aria-pressed', ydTopOn ? 'true' : 'false');
+                this.textContent = ydTopOn ? '↗ ' + (AR ? 'مائل' : 'Tilted') : '⬇ ' + (AR ? 'من أعلى' : 'From above');
+                if (yard) yard.view(ydTopOn ? 'top' : 'angle');
+            });
+            document.getElementById('ydFull').addEventListener('click', function () { ydFull(!yd.classList.contains('full')); });
+            document.getElementById('ydX').addEventListener('click', function () { ydFull(false); });
+            // Esc leaves the full screen yard — unless a car's quick look is open over it (Esc closes that first)
+            document.addEventListener('keydown', function (e) {
+                var pk = document.getElementById('pkOv');
+                if (e.key === 'Escape' && yd.classList.contains('full') && !(pk && pk.classList.contains('on'))) ydFull(false);
+            }, true);
+            document.getElementById('yd2d').addEventListener('click', function () {
+                try { localStorage.setItem('f1cYard3d', '2d'); } catch (e) {}
+                ydHide(); if (view === 'map') { wrap.classList.add('on'); buildMap(); }
+            });
+            wrap.addEventListener('click', function (e) {
+                if (!e.target.closest('#ydTo3d')) return;
+                try { localStorage.setItem('f1cYard3d', '3d'); } catch (e2) {}
+                if (!ydShow()) buildMap();
+            });
+            /* ▶ «ما تحرّك اليوم» in the yard: each car drives where it went, the camera following */
+            document.getElementById('ydPlay').addEventListener('click', async function () {
+                if (!yard || ydBusy) return;
+                var btn = this, cap = document.getElementById('ydCap'), r = null;
+                ydBusy = true; btn.disabled = true;
+                try { r = await (await fetch('day_replay.php?lang=' + (AR ? 'ar' : 'en'), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })).json(); } catch (e) {}
+                var evs = (r && r.ok) ? r.events : [];
+                cap.classList.add('on');
+                if (evs.length) {
+                    var T = AR ? { move: '🚚 نقل', add: '➕ أُضيفت', sold: '💰 بيعت', res: '🔒 حُجزت', unres: '🔓 أُلغي حجزها' } : { move: '🚚 Moved', add: '➕ Added', sold: '💰 Sold', res: '🔒 Reserved', unres: '🔓 Unreserved' };
+                    await yard.replay(evs, function (i, e) {
+                        cap.innerHTML = esc(T[e.k] + ' ' + e.car + (e.k === 'move' ? ': ' + e.from + ' ← ' + e.to : ' · ' + e.to)) + '<small>' + esc(e.at) + ' · ' + (i + 1) + '/' + evs.length + '</small>';
+                        if (window.F1App && i < 12) F1App.sound(e.k === 'sold' ? 'ok' : 'msg');
+                    });
+                    cap.textContent = AR ? '✓ انتهى العرض — ' + (evs.length === 1 ? 'حركة واحدة' : evs.length === 2 ? 'حركتان' : evs.length + (evs.length <= 10 ? ' حركات' : ' حركة')) + ' اليوم' : '✓ Done — ' + evs.length + ' events today';
+                } else cap.textContent = AR ? 'لا توجد حركة في المخزون اليوم حتى الآن' : 'Nothing has moved in the stock today yet';
+                setTimeout(function () { cap.classList.remove('on'); }, 3500);
+                ydBusy = false; btn.disabled = false;
+            });
+        }
         sw.addEventListener('click', function (e) { var b = e.target.closest('button[data-v]'); if (b) setView(b.dataset.v); });
         /* a model tapped in «by model» → its cars */
         wrap.addEventListener('click', function (e) {
@@ -3403,7 +3592,11 @@ priceLine + '\n' +
         });
         /* the filters show / hide cards: keep «by model» in step */
         var tmr = null;
-        new MutationObserver(function () { if (view !== 'groups' && view !== 'map') return; clearTimeout(tmr); tmr = setTimeout(view === 'map' ? buildMap : buildGroups, 80); })
+        new MutationObserver(function () {
+            if (view !== 'groups' && view !== 'map') return;
+            clearTimeout(tmr);
+            tmr = setTimeout(view === 'groups' ? buildGroups : (yard && !yd.hidden) ? function () { yard.match(ydMatch()); } : buildMap, 80);   // the 3D yard dims what the filters leave out
+        })
             .observe(grid, { subtree: true, attributes: true, attributeFilter: ['style'] });
         setView(view);
     }
