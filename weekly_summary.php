@@ -163,7 +163,7 @@ function svgDayChart($labels, $values, $width = 560, $height = 160) {
     $barW    = floor($chartW / $count * 0.6);
     $gap     = $chartW / $count;
 
-    $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="'.$width.'" height="'.$height.'" style="font-family:Segoe UI,sans-serif;">';
+    $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="'.$width.'" height="'.$height.'" viewBox="0 0 '.$width.' '.$height.'" style="font-family:Segoe UI,sans-serif;max-width:100%;height:auto;">';
 
     // Background
     $svg .= '<rect width="'.$width.'" height="'.$height.'" fill="#111827" rx="12"/>';
@@ -211,7 +211,7 @@ function svgWeekCompare($thisW, $lastW, $width = 560) {
     $height = ($barH + $padV) * 2 + 40;
     $chartW = $width - $labelW - $valW - 20;
 
-    $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="'.$width.'" height="'.$height.'" style="font-family:Segoe UI,sans-serif;">';
+    $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="'.$width.'" height="'.$height.'" viewBox="0 0 '.$width.' '.$height.'" style="font-family:Segoe UI,sans-serif;max-width:100%;height:auto;">';
     $svg .= '<rect width="'.$width.'" height="'.$height.'" fill="#111827" rx="12"/>';
 
     $rows = [

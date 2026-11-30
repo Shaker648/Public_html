@@ -808,7 +808,7 @@ function arDate($dt, $lang) {
         .vc-titles { cursor:pointer; }
         .pk-ov { position:fixed; inset:0; z-index:1200; background:rgba(2,6,23,.8); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); display:none; align-items:flex-end; justify-content:center; padding:12px; padding-bottom:calc(12px + env(safe-area-inset-bottom)); }
         .pk-ov.on { display:flex; }
-        .pk { width:100%; max-width:520px; max-height:calc(100vh - 40px); overflow:auto; border-radius:26px; padding:10px 18px 18px; background:linear-gradient(170deg,#141c35,#0a1122); border:1px solid rgba(255,255,255,.1); box-shadow:0 30px 70px rgba(0,0,0,.55); animation:pkUp .3s cubic-bezier(.22,1,.36,1); }
+        .pk { width:100%; max-width:520px; max-height:calc(100vh - 40px - var(--nt-h, 0px)); transition:max-height .25s ease; overflow:auto; border-radius:26px; padding:10px 18px 18px; background:linear-gradient(170deg,#141c35,#0a1122); border:1px solid rgba(255,255,255,.1); box-shadow:0 30px 70px rgba(0,0,0,.55); animation:pkUp .3s cubic-bezier(.22,1,.36,1); }
         @keyframes pkUp { from { opacity:0; transform:translateY(30px); } }
         .pk-handle { width:44px; height:5px; border-radius:5px; background:rgba(255,255,255,.18); margin:0 auto 12px; }
         .pk-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
@@ -857,7 +857,7 @@ function arDate($dt, $lang) {
         body.inv3d #controlBand.stuck { box-shadow:none; }
         body.inv3d .section-divider { display:none !important; }
         body.inv3d .yd { margin:2px 0 14px; scroll-margin-top:8px; }
-        body.inv3d .yd-stage { height:calc(100vh - 176px); height:calc(100svh - 176px - env(safe-area-inset-bottom)); min-height:300px; max-height:760px; }
+        body.inv3d .yd-stage { height:calc(100vh - var(--yd-above,150px) - var(--yd-nav,76px) - 18px); height:calc(100svh - var(--yd-above,150px) - var(--yd-nav,76px) - 18px); min-height:300px; max-height:760px; }   /* (measured: the filters and buttons over it, the bottom bar) */
         @media (max-width:640px) {
             body.inv3d .yd { margin-left:-6px; margin-right:-6px; border-radius:18px; }
             body.inv3d .yd-bar { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; padding:8px 10px; gap:6px; }
@@ -1464,6 +1464,59 @@ body:has(.vc-more[open]) #f1c-chat-bubble, body:has(.vc-more[open]) #f1c-bot-say
 .yd-leg i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-inline-end:6px; vertical-align:-1px; }
 .yd.full { position:fixed; inset:0; z-index:1100; margin:0; border-radius:0; border:0; display:flex; flex-direction:column; }
 .yd.full .yd-stage { flex:1; height:auto; min-height:0; }
+.yd.full .yd-body { flex:1; min-height:0; }
+/* 🧊 the names over the cars, and the live notes */
+.yd-tags { position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:2; }
+.yd-tag { position:absolute; left:0; top:0; display:none; padding:2px 7px; border-radius:8px; background:rgba(2,6,23,.84); border:1px solid rgba(255,255,255,.2); color:#f1f5f9; font-size:10.5px; font-weight:800; line-height:1.55; white-space:nowrap; unicode-bidi:plaintext; pointer-events:auto; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,.4); will-change:transform; -webkit-tap-highlight-color:transparent; }
+.yd-tag i { display:inline-block; width:7px; height:7px; border-radius:50%; margin:0 4px; vertical-align:0; box-shadow:0 0 0 1px rgba(255,255,255,.4); }
+.yd-tag.res { border-color:rgba(251,191,36,.8); } .yd-tag.old { border-color:rgba(239,68,68,.7); } .yd-tag.new { border-color:rgba(34,211,238,.75); } .yd-tag.road { border-color:rgba(56,189,248,.75); }
+.yd-tag.sel { background:#0284c7; border-color:#fff; color:#fff; z-index:3; }
+.yd-ev { position:absolute; left:0; top:0; z-index:4; max-width:min(80%,310px); padding:8px 12px; border-radius:14px; background:rgba(2,6,23,.93); border:1px solid rgba(56,189,248,.6); color:#f1f5f9; pointer-events:none; opacity:0; transition:opacity .35s; box-shadow:0 10px 28px rgba(0,0,0,.55); }
+.yd-ev.on { opacity:1; }
+.yd-ev b { display:block; font-size:12.5px; font-weight:900; line-height:1.5; }
+.yd-ev span { display:block; margin-top:2px; font-size:11.5px; font-weight:800; color:#cbd5e1; }
+.yd-ev small { display:block; margin-top:2px; font-size:10.5px; font-weight:700; color:#94a3b8; }
+.yd-ev.k-sold { border-color:rgba(34,197,94,.75); } .yd-ev.k-add { border-color:rgba(167,139,250,.75); } .yd-ev.k-res { border-color:rgba(251,191,36,.8); } .yd-ev.k-unres { border-color:rgba(148,163,184,.6); }
+/* 🧊 3D only: the branch and make filters over the yard */
+.ydf { display:none; padding:10px 12px 4px; background:rgba(15,23,42,.94); border-bottom:1px solid rgba(255,255,255,.06); }
+body.inv3d .ydf:not(:empty) { display:block; }
+.ydf-row { display:flex; gap:6px; align-items:center; overflow-x:auto; scrollbar-width:none; padding-bottom:6px; }
+.ydf-row::-webkit-scrollbar { display:none; }
+.ydf-l { flex:none; font-size:15px; padding-inline-end:2px; }
+.ydf-row button { flex:none; height:34px; padding:0 12px; border-radius:999px; border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.05); color:#e2e8f0; font:inherit; font-size:12.5px; font-weight:800; cursor:pointer; white-space:nowrap; }
+.ydf-row button.on { background:linear-gradient(90deg,#0369a1,#4338ca); border-color:transparent; color:#fff; }
+.ydf-row button b { margin-inline-start:6px; font-size:11px; opacity:.85; }
+body.inv3d #cbChips { display:none !important; }
+/* 🧊 a branch's cars, on the left of the yard */
+.yd-body { position:relative; }
+.yd-side { position:absolute; left:0; top:0; bottom:0; z-index:6; width:min(46%,300px); display:flex; flex-direction:column; min-height:0; background:rgba(8,13,28,.95); border-right:1px solid rgba(56,189,248,.3); box-shadow:12px 0 30px rgba(0,0,0,.35); animation:ydSide .25s ease-out; }
+.yd-side[hidden] { display:none; }
+@keyframes ydSide { from { opacity:0; transform:translateX(-14px); } }
+.yd-side header { display:flex; align-items:center; gap:8px; padding:10px 10px 8px; border-bottom:1px solid rgba(255,255,255,.07); }
+.yd-side header span { flex:1; min-width:0; }
+.yd-side header b { display:block; font-size:14px; font-weight:900; color:#f8fafc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.yd-side header small { display:block; font-size:11px; font-weight:700; color:#94a3b8; }
+.yd-side header button { flex:none; width:34px; height:34px; border-radius:10px; border:0; background:rgba(255,255,255,.08); color:#e2e8f0; font-size:14px; cursor:pointer; }
+.yd-list { flex:1; min-height:0; overflow:auto; padding:6px; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+.yd-row { display:flex; align-items:center; gap:8px; width:100%; padding:9px 8px; margin-bottom:5px; border-radius:12px; border:1px solid rgba(255,255,255,.07); background:rgba(255,255,255,.03); color:#e2e8f0; font:inherit; text-align:start; cursor:pointer; }
+.yd-row.on { border-color:rgba(56,189,248,.75); background:rgba(56,189,248,.12); }
+.yd-row.on i { background:#0284c7; border-color:#fff !important; }
+.yd-row i { flex:none; width:24px; height:24px; box-sizing:border-box; border-radius:50%; border:2.5px solid #64748b; background:#0b1222; box-shadow:0 0 0 1px rgba(255,255,255,.22); color:#fff; font-style:normal; font-size:11px; font-weight:900; line-height:19px; text-align:center; }
+.yd-num { position:absolute; left:0; top:0; display:none; width:18px; height:18px; box-sizing:border-box; border-radius:50%; border:2.5px solid #64748b; background:#0b1222; color:#fff; font-size:10px; font-weight:900; line-height:13px; text-align:center; pointer-events:auto; cursor:pointer; box-shadow:0 0 0 1px rgba(255,255,255,.3), 0 3px 10px rgba(0,0,0,.5); will-change:transform; -webkit-tap-highlight-color:transparent; }
+.yd-num.sel { z-index:3; background:#0284c7; border-color:#fff !important; box-shadow:0 0 0 3px rgba(56,189,248,.45), 0 3px 12px rgba(0,0,0,.55); }
+.yd-tag u { display:inline-block; min-width:15px; height:15px; margin-inline-end:4px; padding:0 3px; box-sizing:border-box; border-radius:8px; background:#fff; color:#0b1222; font-size:10px; font-weight:900; line-height:15px; text-align:center; text-decoration:none; vertical-align:1px; }
+.yd-tag u:empty { display:none; }
+.yd.yd-side-on .yd-hint { display:none; }
+.yd-row span { flex:1; min-width:0; }
+.yd-row b { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; font-size:12.5px; font-weight:900; line-height:1.35; overflow:hidden; overflow-wrap:anywhere; }
+.yd-row small { display:block; margin-top:1px; font-size:10.5px; font-weight:700; line-height:1.45; color:#94a3b8; }   /* (whole: cut short, «منذ 35 يوماً» could read «منذ 5») */
+.yd-row em { flex:none; font-style:normal; font-size:13px; }
+.yd-row small.ch { color:#94a3b8; }
+.yd-row small.ch bdi { font-family:Inter,ui-monospace,monospace; color:#a3e635; font-weight:800; letter-spacing:.2px; white-space:nowrap; }   /* a chassis is never cut in two */
+.yd-row small.nt { margin-top:3px; padding:3px 6px; border-radius:7px; background:rgba(251,191,36,.09); color:#fde68a; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+.yd-ev small.ch bdi { font-family:Inter,ui-monospace,monospace; color:#a3e635; font-weight:800; letter-spacing:.3px; white-space:nowrap; }
+.yd-list .none { padding:18px 8px; text-align:center; color:#94a3b8; font-size:12.5px; font-weight:700; }
+@media (max-width:640px) { .yd-side { width:47%; } .yd-row { padding:8px 6px; gap:6px; } .yd-row small.ch span { display:none; } .yd-row small.ch bdi { font-size:10px; letter-spacing:0; } }   /* a phone: the green number alone (the cards show it so) */
 .yd.full .yd-x { display:block; }
 .yd.full .yd-cap { top:62px; }
 body.yd-on-full { overflow:hidden; }
@@ -1522,6 +1575,68 @@ body:has(#npCard.on) #f1c-chat-bubble { opacity:0; pointer-events:none; }
 <div class="f1c-amb f1c-amb-grid" id="f1c-amb-grid" aria-hidden="true"></div>
 <div class="f1c-amb-orb f1c-amb-g" id="f1c-amb-o1" aria-hidden="true"></div>
 <div class="f1c-amb-orb f1c-amb-p" id="f1c-amb-o2" aria-hidden="true"></div>
+<script>
+/* the phone's back button (or the iPhone's swipe back) closes what is open over the page — a car's sheet, the
+   branch's list, the full screen yard, the QR, «المزيد» — instead of leaving the page; the page itself is left only
+   when nothing is open. Each one opened adds a step to the history; closed by its own ✕, its step is taken back. */
+window.F1Back = (function () {
+    var stack = [], seq = 0, leaving = null;
+    var depth = function () { var s = history.state; return s && s.f1ov ? +s.d || 0 : 0; };   // how many of these steps the history is on
+    try { if (depth()) history.replaceState(null, ''); } catch (e) {}   // (a reload with something open: nothing is open now)
+    window.addEventListener('popstate', function (e) {
+        var n = e.state && e.state.f1ov ? +e.state.f1n || 0 : 0;
+        while (stack.length && stack[stack.length - 1].n > n) { var it = stack.pop(); try { it.close(); } catch (x) {} }
+        if (leaving && !depth()) { var go = leaving; leaving = null; go(); }
+    });
+    return {
+        open: function (name, close) {
+            for (var i = 0; i < stack.length; i++) if (stack[i].name === name) return;
+            var it = { name: name, close: close, n: ++seq };
+            try { history.pushState({ f1ov: name, f1n: it.n, d: depth() + 1 }, ''); stack.push(it); } catch (e) {}
+        },
+        shut: function (name) {
+            for (var i = stack.length - 1; i >= 0; i--) if (stack[i].name === name) {
+                var it = stack.splice(i, 1)[0];
+                try { if (!leaving && history.state && history.state.f1n === it.n) history.back(); } catch (e) {}   // its step in the history goes with it
+                return;
+            }
+        },
+        top: function () { return stack.length ? stack[stack.length - 1].name : ''; },
+        /* leaving the page from over something open (a sheet's «sell», a link in «المزيد»…): its steps are taken back
+           first, so «back» on the next page comes straight to the dashboard — not to an empty step of it */
+        leave: function (go) {
+            var d = depth();
+            if (leaving) return;
+            if (!d) { go(); return; }
+            leaving = go;
+            try { history.go(-d); } catch (e) { leaving = null; go(); return; }
+            setTimeout(function () { if (leaving === go) { leaving = null; go(); } }, 700);   // (no word from the history: on anyway)
+        }
+    };
+})();
+/* a link or a form inside something open: through F1Back.leave (on window: after every other handler, so a «cancel?» that says no still stops it) */
+function f1BackLink(e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target.closest ? e.target.closest('a[href]') : null; if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+    var raw = a.getAttribute('href') || '';
+    if (!raw || raw.charAt(0) === '#' || !/^https?:/.test(a.href) || a.origin !== location.origin) return;
+    if (!history.state || !history.state.f1ov) return;
+    e.preventDefault(); var url = a.href; F1Back.leave(function () { location.href = url; });
+}
+window.addEventListener('click', f1BackLink);
+window.addEventListener('submit', function (e) {
+    var f = e.target, sub = e.submitter;
+    if (e.defaultPrevented || !f || f.tagName !== 'FORM' || (f.target && f.target !== '_self') || !history.state || !history.state.f1ov) return;
+    if (sub === undefined && f.querySelector('button[name], input[type=submit][name]')) return;   // (an old browser that does not say which button: sent as it is)
+    e.preventDefault();
+    F1Back.leave(function () {
+        if (sub && sub.name) { var h = document.createElement('input'); h.type = 'hidden'; h.name = sub.name; h.value = sub.value; f.appendChild(h); }
+        if (sub && sub.hasAttribute('formaction')) f.action = sub.formAction;
+        if (sub && sub.hasAttribute('formmethod')) f.method = sub.formMethod;
+        HTMLFormElement.prototype.submit.call(f);
+    });
+});
+</script>
 <script>
 (function(){
   var grid=document.getElementById('f1c-amb-grid'),o1=document.getElementById('f1c-amb-o1'),o2=document.getElementById('f1c-amb-o2');
@@ -1954,6 +2069,7 @@ body:has(#npCard.on) #f1c-chat-bubble { opacity:0; pointer-events:none; }
         $yardLL = [];   // 🧊 the 3D yard: where each branch is («مواقع الفروع»), for its real direction from the others
         try { foreach ($pdo->query("SELECT name, lat, lng FROM branches") as $yb) if (is_numeric($yb['lat'] ?? null) && is_numeric($yb['lng'] ?? null) && ((float)$yb['lat'] || (float)$yb['lng'])) $yardLL[(string)$yb['name']] = [(float)$yb['lat'], (float)$yb['lng']]; } catch (Throwable $e) {} ?>
     <div class="yd" id="yd" hidden data-only="<?= $inv3dOnly ? '1' : '0' ?>" data-ll="<?= htmlspecialchars(json_encode($yardLL), ENT_QUOTES) ?>">
+        <div class="ydf" id="ydFilt"></div>
         <div class="yd-bar">
             <div class="yd-chips" id="ydChips" role="group">
                 <button type="button" data-f="all" class="on"><?= $lang === 'ar' ? 'الكل' : 'All' ?> <b></b></button>
@@ -1970,11 +2086,14 @@ body:has(#npCard.on) #f1c-chat-bubble { opacity:0; pointer-events:none; }
             </div>
         </div>
         <div class="yd-hits" id="ydHits" hidden aria-live="polite"></div>
+        <div class="yd-body" id="ydBody">
+        <aside class="yd-side" id="ydSide" hidden dir="<?= $lang === 'ar' ? 'rtl' : 'ltr' ?>"></aside>
         <div class="yd-stage" id="ydStage">
             <div class="yd-load" id="ydLoad"><i></i><?= $lang === 'ar' ? 'جاري تحميل الساحة…' : 'Loading the yard…' ?></div>
             <div class="yd-cap" id="ydCap" aria-live="polite"></div>
             <div class="yd-hint" id="ydHint"></div>
             <button type="button" class="yd-x" id="ydX" aria-label="<?= $lang === 'ar' ? 'إغلاق' : 'Close' ?>">✕</button>
+        </div>
         </div>
         <div class="yd-leg"><span><i style="background:#fbbf24"></i><?= $lang === 'ar' ? 'محجوزة' : 'Reserved' ?></span><span><i style="background:#ef4444"></i><?= $lang === 'ar' ? 'أكثر من 60 يوماً في المخزون' : '60+ days in stock' ?></span><span><i style="background:#22d3ee"></i><?= $lang === 'ar' ? 'جديدة (3 أيام أو أقل)' : 'New (3 days or less)' ?></span><span><i style="background:#38bdf8"></i><?= $lang === 'ar' ? 'في الطريق — لم يؤكدها الفرع بعد' : 'On its way — not confirmed yet' ?></span></div>
     </div>
@@ -2021,6 +2140,7 @@ body:has(#npCard.on) #f1c-chat-bubble { opacity:0; pointer-events:none; }
             <div class="vehicle-card vc2 <?= $isReserved ? 'reserved-card' : '' ?> <?= $ageCls ? 'age-' . $ageCls : '' ?> <?= $daysIn === 0 ? 'is-new' : '' ?>"
                  data-hex="<?= $colorHex ?>" data-color-label="<?= htmlspecialchars((string)$displayColor, ENT_QUOTES) ?>" data-branch-label="<?= htmlspecialchars((string)$displayBranch, ENT_QUOTES) ?>"
                  data-title="<?= htmlspecialchars($car['brand'] . ' ' . $car['model'] . ' ' . $car['trim_name'], ENT_QUOTES) ?>" data-year="<?= htmlspecialchars((string)$car['car_year'], ENT_QUOTES) ?>"
+                 data-chassis="<?= htmlspecialchars((string)$car['chassis'], ENT_QUOTES) ?>" data-notes="<?= htmlspecialchars($noteText, ENT_QUOTES) ?>"
                  data-search="<?= htmlspecialchars($searchBlob) ?>"
                  data-status="<?= $isReserved ? 'reserved' : 'available' ?>"
                  data-branch="<?= htmlspecialchars((string)$car['branch'], ENT_QUOTES) ?>"
@@ -2190,7 +2310,7 @@ body:has(#npCard.on) #f1c-chat-bubble { opacity:0; pointer-events:none; }
 
 <!-- More menu (extra pages) -->
 <div class="more-overlay" id="moreOverlay" onclick="closeMore(event)">
-    <div class="more-sheet" onclick="event.stopPropagation()">
+    <div class="more-sheet" onclick="event.stopPropagation(); f1BackLink(event)">
         <div class="more-handle"></div>
         <div class="more-grid">
             <?php if (can('page.forecast')): ?>
@@ -2670,7 +2790,7 @@ body:has(#npCard.on) #f1c-chat-bubble { opacity:0; pointer-events:none; }
         const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const L = AR ? { trim: 'الفئة', color: 'اللون', branch: 'الفرع', chassis: 'الشاسيه', year: 'السنة', notes: 'ملاحظات', hist: '🕘 آخر ما حدث لهذه السيارة', full: '🧭 رحلة السيارة كاملة', wait: 'جاري التحميل…', fail: 'تعذّر تحميل بيانات السيارة', by: 'بواسطة' }
                      : { trim: 'Trim', color: 'Colour', branch: 'Branch', chassis: 'Chassis', year: 'Year', notes: 'Notes', hist: '🕘 Latest on this car', full: '🧭 Full journey', wait: 'Loading…', fail: 'Could not load the car', by: 'by' };
-        const close = () => { if (!ov.classList.contains('on')) return; ov.classList.remove('on'); document.dispatchEvent(new Event('f1peekclose')); };
+        const close = () => { if (!ov.classList.contains('on')) return; ov.classList.remove('on'); if (window.F1Back) F1Back.shut('pk'); document.dispatchEvent(new Event('f1peekclose')); };
         ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('.pk-x')) close(); });
         /* what the car's card offers this person — the very same buttons (sell, reserve, transfer, edit, journey…): the 3D yard has no cards to tap */
         function cardBits(id) {
@@ -2700,7 +2820,19 @@ body:has(#npCard.on) #f1c-chat-bubble { opacity:0; pointer-events:none; }
             window.showQr(q.dataset.ch, q.dataset.name, q.dataset.qid);
         });
         document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+        /* a notice popping up at the top (it stays a few seconds) never sits over the sheet's ✕ and buttons — a tap
+           there would open the notice instead: the sheet starts just under it, and grows back when it goes */
+        let ntObs = null;
+        function belowToasts() {
+            const st = document.getElementById('ntStack'); if (!st) return;
+            let bottom = 0;
+            st.querySelectorAll('.nt-card:not(.out)').forEach(c => { bottom = Math.max(bottom, c.getBoundingClientRect().bottom); });
+            box.style.setProperty('--nt-h', bottom > 0 ? Math.ceil(bottom + 10) + 'px' : '0px');
+            if (!ntObs && window.MutationObserver) { ntObs = new MutationObserver(() => { if (ov.classList.contains('on')) belowToasts(); }); ntObs.observe(st, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); }
+        }
         async function open(id) {
+            if (!ov.classList.contains('on') && window.F1Back) F1Back.open('pk', close);   // the phone's back closes the sheet
+            belowToasts();
             box.innerHTML = '<div class="pk-handle"></div><div class="pk-msg">' + L.wait + '</div>'; ov.classList.add('on');
             let r = null;
             try { r = await (await fetch('car_peek.php?lang=' + LANG + '&id=' + encodeURIComponent(id), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })).json(); } catch (e) {}
@@ -2797,13 +2929,16 @@ body:has(#npCard.on) #f1c-chat-bubble { opacity:0; pointer-events:none; }
         if (sn && window.F1App && !F1App.soundsOn()) sn.textContent = '<?= $lang === 'ar' ? 'إيقاف' : 'Off' ?>';
         var ts = document.querySelector('#moreTextSize b');
         if (ts && window.F1App && F1App.isBig()) ts.textContent = '<?= $lang === 'ar' ? 'كبير' : 'Large' ?>';
-        document.getElementById('moreOverlay').classList.add('open');
+        var mo = document.getElementById('moreOverlay');
+        if (!mo.classList.contains('open') && window.F1Back) F1Back.open('more', function () { mo.classList.remove('open'); });
+        mo.classList.add('open');
     }
     // arriving from another page's «المزيد» (…dashboard.php?more=1): open the sheet straight away
-    if (/[?&]more=1\b/.test(location.search)) document.addEventListener('DOMContentLoaded', function () { openMore(); history.replaceState(null, '', location.pathname + location.search.replace(/[?&]more=1\b/, '').replace(/^&/, '?')); });
+    if (/[?&]more=1\b/.test(location.search)) document.addEventListener('DOMContentLoaded', function () { history.replaceState(null, '', location.pathname + location.search.replace(/[?&]more=1\b/, '').replace(/^&/, '?')); openMore(); });   // (the address tidied first: the sheet's own step goes on top of it)
     function closeMore(e) {
         // close only when tapping the dark overlay (not the sheet itself)
         document.getElementById('moreOverlay').classList.remove('open');
+        if (window.F1Back) F1Back.shut('more');
     }
 
     // ── Scroll to top ──
@@ -3345,6 +3480,7 @@ priceLine + '\n' +
         document.getElementById('qrErr').style.display = 'none';
         var pr = document.getElementById('qrPrint');
         if (pr) pr.href = 'qr_stickers.php?lang=<?= $lang ?>&ids=' + id;
+        if (!modal.classList.contains('show') && window.F1Back) F1Back.open('qr', function () { modal.classList.remove('show'); });
         modal.classList.add('show');
         var url = location.origin + '/qr.php?c=' + encodeURIComponent(chassis);
         var holder = document.getElementById('qrHolder');
@@ -3359,8 +3495,9 @@ priceLine + '\n' +
             document.getElementById('qrErr').style.display = 'block';
         });
     };
-    document.getElementById('qrClose').addEventListener('click', function(){ modal.classList.remove('show'); });
-    modal.addEventListener('click', function(e){ if (e.target === modal) modal.classList.remove('show'); });
+    function qrShut(){ modal.classList.remove('show'); if (window.F1Back) F1Back.shut('qr'); }
+    document.getElementById('qrClose').addEventListener('click', qrShut);
+    modal.addEventListener('click', function(e){ if (e.target === modal) qrShut(); });
 })();
 
 /* ══ on-card QR stickers: lazy render as cards scroll into view ══ */
@@ -3585,15 +3722,80 @@ priceLine + '\n' +
             grid.querySelectorAll('.vehicle-card[data-id]').forEach(function (c) {
                 var k = c.dataset.branch || '?', d = +c.dataset.days;
                 if (!lots[k]) { lots[k] = { key: k, label: c.dataset.branchLabel || k, ll: ll[k] || null, cars: [] }; order.push(k); }
-                lots[k].cars.push({ id: +c.dataset.id, hex: c.dataset.hex || '#64748b', title: (c.dataset.title || '') + ' ' + (c.dataset.year || ''),
+                var tt = c.dataset.title || '', bb = c.dataset.brand || '', nm = (bb && tt.indexOf(bb) === 0 ? tt.slice(bb.length) : tt).trim() || tt;
+                lots[k].cars.push({ id: +c.dataset.id, hex: c.dataset.hex || '#64748b', title: tt + ' ' + (c.dataset.year || ''), name: nm,
                     res: c.dataset.status === 'reserved', old: d >= 60, isNew: d >= 0 && d <= 3, road: c.dataset.road === '1' });
             });
             order.sort(function (a, b) { return lots[b].cars.length - lots[a].cars.length; });
             return { lots: order.map(function (k) { return lots[k]; }) };
         }
+        var ydLiveT = 0;
+        function ydLive() {   // the day's events, played in the yard over and over — fetched again every two minutes
+            clearTimeout(ydLiveT);
+            if (!yard) return;
+            fetch('day_replay.php?lang=' + (AR ? 'ar' : 'en'), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+                .then(function (r) { return r.json(); }).then(function (r) { if (yard && r && r.ok) yard.live(r.events || []); }).catch(function () {});
+            ydLiveT = setTimeout(ydLive, 120000);
+        }
+        function chipText(c) { var k = c.cloneNode(true), n = k.querySelector('.chip-n'); if (n) n.remove(); return k.textContent.replace(/\s+/g, ' ').trim(); }
+        function chipNum(c) { var n = c.querySelector('.chip-n'); return n ? n.textContent.trim() : ''; }
+        function ydFilters() {   // 3D only: the branches and the makes, right over the yard (the same filters the cards had)
+            var box = document.getElementById('ydFilt'); if (!box) return;
+            if (!document.body.classList.contains('inv3d')) { box.innerHTML = ''; return; }
+            var brs = [].slice.call(document.querySelectorAll('#cbChips .chip-branch')), mk = [].slice.call(document.querySelectorAll('#brandChips .chip-brand')), un = document.querySelector('#cbChips .chip-age[data-age="unseen"]'), h = '';
+            if (brs.length) h += '<div class="ydf-row" role="group"><span class="ydf-l" aria-hidden="true">📍</span>' + brs.map(function (c) {
+                var n = chipNum(c); return '<button type="button" data-fb="' + esc(c.getAttribute('data-branch') || '') + '" class="' + (c.classList.contains('on') ? 'on' : '') + '">' + esc(chipText(c).replace(/^📍\s*/, '')) + (n ? '<b>' + esc(n) + '</b>' : '') + '</button>';
+            }).join('') + '</div>';
+            if (mk.length || un) h += '<div class="ydf-row" role="group"><span class="ydf-l" aria-hidden="true">🚗</span>'
+                + (mk.length ? '<button type="button" data-ft="" class="' + (mk.some(function (c) { return c.classList.contains('on'); }) ? '' : 'on') + '">' + (AR ? 'كل الأنواع' : 'All makes') + '</button>' : '')
+                + mk.map(function (c) { var n = chipNum(c); return '<button type="button" data-ft="' + esc(c.dataset.brand || '') + '" class="' + (c.classList.contains('on') ? 'on' : '') + '">' + esc(c.dataset.brand || '') + (n ? '<b>' + esc(n) + '</b>' : '') + '</button>'; }).join('')
+                + (un ? '<button type="button" data-fu class="' + (un.classList.contains('on') ? 'on' : '') + '">' + esc(chipText(un)) + (chipNum(un) ? '<b>' + esc(chipNum(un)) + '</b>' : '') + '</button>' : '') + '</div>';
+            box.innerHTML = h;
+        }
+        function ydFitH() {   // 3D only: the yard as tall as the screen leaves under its filters and buttons and over the bottom bar
+            if (!yd || !document.body.classList.contains('inv3d')) return;
+            var st = document.getElementById('ydStage'), nav = document.querySelector('.bottom-nav'); if (!st) return;
+            var above = Math.round(st.getBoundingClientRect().top - yd.getBoundingClientRect().top), nh = nav ? Math.max(0, Math.round(window.innerHeight - nav.getBoundingClientRect().top)) : 0;
+            if (above > 0 && above < 600) yd.style.setProperty('--yd-above', above + 'px');
+            if (nh < 200) yd.style.setProperty('--yd-nav', nh + 'px');
+        }
+        var ydPanelKey = '', ydSeen = '', ydPlaying = false;   // ydSeen: the cars the yard was last told to show (so a style that changes nothing is let be)
+        function ydSig(m) { return m ? m.join(',') : '*'; }
+        function ydDays(d) { return d < 0 ? '' : d === 0 ? (AR ? '✨ اليوم' : '✨ today') : (AR ? '🕒 منذ ' + (d === 1 ? 'يوم' : d === 2 ? 'يومين' : d + (d <= 10 ? ' أيام' : ' يوماً')) : '🕒 ' + d + ' d'); }
+        function ydPanel(key, fly) {   // a branch's cars on the left — one tap flies to the car and opens it
+            var side = document.getElementById('ydSide'); if (!side) return;
+            if (!key) { var had = !!ydPanelKey; side.hidden = true; side.innerHTML = ''; ydPanelKey = ''; yd.classList.remove('yd-side-on'); if (yard) { yard.numbers(null); yard.inset(0); } ydHits(); if (had && window.F1Back) F1Back.shut('ydside'); return; }
+            if (!ydPanelKey && window.F1Back) F1Back.open('ydside', function () { ydBranch(''); });   // the phone's back closes the list (every branch again)
+            ydPanelKey = key;
+            var all = [].slice.call(grid.querySelectorAll('.vehicle-card[data-id]')).filter(function (c) { return c.dataset.branch === key; });
+            var shown = all.filter(function (c) { return c.style.display !== 'none'; });
+            shown.sort(function (a, b) { return (a.dataset.title || '').localeCompare(b.dataset.title || '') || (+a.dataset.days) - (+b.dataset.days); });
+            var label = all[0] ? (all[0].dataset.branchLabel || key) : key, n = shown.length;
+            side.innerHTML = '<header><span><b>📍 ' + esc(label) + '</b><small>' + (AR ? (n === 1 ? 'سيارة واحدة' : n === 2 ? 'سيارتان' : n + (n <= 10 ? ' سيارات' : ' سيارة')) : n + ' cars') + (shown.length < all.length ? (AR ? ' — حسب البحث' : ' — matching') : '') + '</small></span>'
+                + '<button type="button" data-side-x aria-label="' + (AR ? 'إغلاق' : 'Close') + '">✕</button></header><div class="yd-list">'
+                + (n ? shown.map(function (c, j) {
+                    var d = +c.dataset.days, ic = c.dataset.status === 'reserved' ? '🔒' : c.dataset.road === '1' ? '🚚' : d >= 60 ? '⏳' : (d >= 0 && d <= 3) ? '✨' : '';
+                    return '<button type="button" class="yd-row" data-pid="' + c.dataset.id + '"><i style="border-color:' + esc(c.dataset.hex || '#64748b') + '">' + (j + 1) + '</i><span><b>' + esc(c.dataset.title || '') + '</b><small>' + esc([c.dataset.year, c.dataset.colorLabel].filter(Boolean).join(' · ')) + '</small>' + (ydDays(d) ? '<small>' + esc(ydDays(d)) + '</small>' : '')
+                        + (c.dataset.chassis ? '<small class="ch"><span>' + (AR ? 'الشاسيه ' : 'Chassis ') + '</span><bdi>' + esc(c.dataset.chassis) + '</bdi></small>' : '')
+                        + (c.dataset.notes ? '<small class="nt">📝 ' + esc(c.dataset.notes) + '</small>' : '') + '</span>' + (ic ? '<em>' + ic + '</em>' : '') + '</button>';
+                }).join('') : '<div class="none">' + (AR ? 'لا توجد سيارة مطابقة في هذا الفرع' : 'No matching car in this branch') + '</div>') + '</div>';
+            side.hidden = false; yd.classList.add('yd-side-on');
+            var nums = {}; shown.forEach(function (c, j) { nums[c.dataset.id] = j + 1; });
+            if (yard) { yard.numbers(nums); yard.inset(side.offsetWidth); }   // the same numbers over the cars · the yard's view moves to the part the list leaves
+            ydHits();
+            if (fly) requestAnimationFrame(function () { requestAnimationFrame(function () { if (yard) yard.lot(key); }); });   // the yard is narrower now: the branch fitted in it
+        }
+        function ydBranch(k) {   // a branch chosen (its chip over the yard, or its sign in the yard) — '' = every branch
+            var chip = null;
+            document.querySelectorAll('#cbChips .chip-branch').forEach(function (c) { if ((c.dataset.branch || '') === String(k || '')) chip = c; });
+            if (chip && !chip.classList.contains('on')) chip.click();
+            if (k) ydPanel(k, true); else { ydPanel(''); if (yard) yard.home(); }
+            setTimeout(ydFilters, 0);
+        }
+        function ydPanelMark(id) { document.querySelectorAll('#ydSide .yd-row').forEach(function (r) { r.classList.toggle('on', r.dataset.pid === String(id)); }); }
         function ydHits() {   // 3D only: the cars a search or a filter leaves, as buttons — one tap flies to the car and opens it
             var box = document.getElementById('ydHits'); if (!box) return;
-            if (!document.body.classList.contains('inv3d')) { box.hidden = true; return; }
+            if (!document.body.classList.contains('inv3d') || ydPanelKey) { box.hidden = true; return; }   // a branch's list is open: it says it all
             var m = ydMatch();
             if (!m) { box.hidden = true; box.innerHTML = ''; return; }
             box.hidden = false;
@@ -3613,9 +3815,9 @@ priceLine + '\n' +
             var h = document.getElementById('ydHint'); if (!h) return;
             var full = yd.classList.contains('full');
             h.textContent = AR ? (full ? (coarse ? '👆 إصبع للتدوير · إصبعان للتكبير والتحريك · اضغط سيارة لعرضها' : '🖱 اسحب للتدوير · العجلة للتكبير · اضغط سيارة لعرضها')
-                                       : (coarse ? '👆 اسحب يميناً أو يساراً للتدوير · إصبعان للتكبير · اضغط سيارة لعرضها' : '🖱 اسحب للتدوير · Ctrl + العجلة للتكبير · اضغط سيارة لعرضها'))
+                                       : (coarse ? '👆 اضغط فرعاً لترى سياراته · اسحب للتدوير · إصبعان للتكبير' : '🖱 اضغط فرعاً لترى سياراته · اسحب للتدوير · Ctrl + العجلة للتكبير'))
                                : (full ? (coarse ? '👆 One finger turns · two zoom and move · tap a car to open it' : '🖱 Drag to turn · wheel to zoom · click a car to open it')
-                                       : (coarse ? '👆 Swipe sideways to turn · two fingers zoom · tap a car to open it' : '🖱 Drag to turn · Ctrl + wheel to zoom · click a car to open it'));
+                                       : (coarse ? '👆 Tap a branch to see its cars · swipe to turn · two fingers zoom' : '🖱 Click a branch to see its cars · drag to turn · Ctrl + wheel to zoom'));
         }
         function ydChips() {
             if (!yard) return;
@@ -3627,11 +3829,12 @@ priceLine + '\n' +
         }
         function ydStart() {
             try {
-                yard = F1Yard.create(document.getElementById('ydStage'), { ar: AR, onPick: function (id) { if (window.F1Peek) F1Peek(id); }, onFail: ydLost });
+                yard = F1Yard.create(document.getElementById('ydStage'), { ar: AR, onPick: function (id) { ydPanelMark(id); if (window.F1Peek) F1Peek(id); }, onLot: function (key) { ydBranch(key); }, onFail: ydLost });
                 yard.set(ydData());
-                var m = ydMatch(); if (m) yard.match(m);
+                var m = ydMatch(); ydSeen = ydSig(m); if (m) yard.match(m);
                 if (ydTopOn) yard.view('top');
-                ydChips(); ydHint(); ydHits();
+                ydChips(); ydHint(); ydHits(); ydFilters(); ydLive();
+                if (ydPanelKey) ydPanel(ydPanelKey, true);
                 document.getElementById('ydLoad').hidden = true;
                 if (INV3D) {   // from another page with ?search= and exactly one car: open it
                     var q = new URLSearchParams(location.search).get('search'), mm = ydMatch();
@@ -3663,7 +3866,7 @@ priceLine + '\n' +
         function ydShow() {   // → true when the 3D yard stands in for the flat map
             if (!ydWant()) return false;
             yd.hidden = false; wrap.classList.remove('on'); ydHint();
-            if (yard) { yard.pause(false); yard.match(ydMatch()); return true; }
+            if (yard) { var m = ydMatch(); ydSeen = ydSig(m); yard.pause(false); yard.match(m); return true; }
             if (window.F1Yard) { ydStart(); return true; }
             if (!document.getElementById('ydScript')) {
                 var sc = document.createElement('script'); sc.id = 'ydScript'; sc.src = 'yard3d.js?v=<?= (int)@filemtime(__DIR__ . '/yard3d.js') ?>'; /* a new upload is never served from a phone's cache */ sc.async = true;
@@ -3676,11 +3879,38 @@ priceLine + '\n' +
         function ydHide() { if (yard) { yard.stop(); yard.pause(true); } ydFull(false); if (yd) yd.hidden = true; }
         function ydFull(on) {
             if (!yd) return;
+            var was = yd.classList.contains('full');
+            if (window.F1Back && !!on !== was) { if (on) F1Back.open('ydfull', function () { ydFull(false); }); else F1Back.shut('ydfull'); }   // the phone's back leaves the full screen
             yd.classList.toggle('full', !!on); document.body.classList.toggle('yd-on-full', !!on);
             if (yard) yard.full(!!on);
             ydHint();
         }
         if (yd) {
+            if (window.ResizeObserver) { var ydRo = new ResizeObserver(function () { ydFitH(); }); [document.getElementById('ydFilt'), document.getElementById('ydHits'), yd.querySelector('.yd-bar')].forEach(function (x) { if (x) ydRo.observe(x); }); }
+            window.addEventListener('resize', ydFitH);
+            document.getElementById('ydFilt').addEventListener('click', function (e) {
+                var b = e.target.closest('button'); if (!b) return;
+                var q = function (sel, v) { return document.querySelector(sel.replace('%', window.CSS && CSS.escape ? CSS.escape(v) : v.replace(/"/g, '\\"'))); };
+                if (b.hasAttribute('data-fb')) ydBranch(b.getAttribute('data-fb'));   // a branch: only its cars lit, its list on the left, the camera there
+                else if (b.hasAttribute('data-ft')) {
+                    var m = b.getAttribute('data-ft'), cur = document.querySelector('#brandChips .chip-brand.on');
+                    if (!m) { if (cur) cur.click(); } else { var mc = q('#brandChips .chip-brand[data-brand="%"]', m); if (mc) mc.click(); }
+                    if (ydPanelKey) ydPanel(ydPanelKey, false);
+                } else if (b.hasAttribute('data-fu')) { var u = document.querySelector('#cbChips .chip-age[data-age="unseen"]'); if (u) u.click(); if (ydPanelKey) ydPanel(ydPanelKey, false); }
+                setTimeout(ydFilters, 0);
+            });
+            document.getElementById('ydSide').addEventListener('click', function (e) {
+                if (e.target.closest('[data-side-x]')) {   // closed: back to every branch
+                    var all = document.querySelector('#cbChips .chip-branch[data-branch=""]'), cur = document.querySelector('#cbChips .chip-branch.on');
+                    if (all && cur && cur !== all) all.click();
+                    ydPanel(''); setTimeout(ydFilters, 0);
+                    return;
+                }
+                var r = e.target.closest('[data-pid]'); if (!r) return;
+                ydPanelMark(r.dataset.pid);
+                if (yard) yard.pick(r.dataset.pid);   // the camera goes to it, its name lit
+                if (window.F1Peek) F1Peek(r.dataset.pid);
+            });
             document.getElementById('ydHits').addEventListener('click', function (e) {
                 var b = e.target.closest('[data-hit]'); if (!b) return;
                 if (yard) { yard.match([+b.dataset.hit]); ydHitOpen = true; }   // the camera goes to it
@@ -3688,9 +3918,10 @@ priceLine + '\n' +
             });
             if ('IntersectionObserver' in window) new IntersectionObserver(function (en) {   // the robot and ↑ step aside while the yard is on screen
                 document.body.classList.toggle('yd-inview', !yd.hidden && en[0].isIntersecting && en[0].intersectionRatio >= 0.3);
+                if (yard) yard.idle(yd.hidden || !en[0].isIntersecting);   // off the screen: the live events wait
             }, { threshold: [0, 0.3, 0.6] }).observe(yd);
             document.addEventListener('f1peekclose', function () {   // closed after a search button: back to what the search shows (a car tapped in the yard leaves the camera where it is)
-                if (ydHitOpen && yard && !yd.hidden) yard.match(ydMatch());
+                if (ydHitOpen && yard && !yd.hidden) { var m = ydMatch(); ydSeen = ydSig(m); yard.match(m); }
                 ydHitOpen = false;
             });
             document.getElementById('ydChips').addEventListener('click', function (e) {
@@ -3722,19 +3953,25 @@ priceLine + '\n' +
             });
             /* ▶ «ما تحرّك اليوم» in the yard: each car drives where it went, the camera following */
             document.getElementById('ydPlay').addEventListener('click', async function () {
-                if (!yard || ydBusy) return;
-                var btn = this, cap = document.getElementById('ydCap'), r = null;
+                if (!yard) return;
+                if (ydBusy) { if (ydPlaying) yard.stop(); return; }   // ⏹ while it plays: it stops
+                if (ydPanelKey) ydPanel('');   // the replay goes over every branch: the list steps aside
+                var btn = this, cap = document.getElementById('ydCap'), r = null, was = btn.innerHTML, wasT = btn.title;
                 ydBusy = true; btn.disabled = true;
                 try { r = await (await fetch('day_replay.php?lang=' + (AR ? 'ar' : 'en'), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })).json(); } catch (e) {}
-                var evs = (r && r.ok) ? r.events : [];
+                var all = (r && r.ok) ? r.events : [], evs = all.slice(-12), cut = all.length > evs.length;   // the last dozen (a long day would play for minutes)
                 cap.classList.add('on');
                 if (evs.length) {
+                    ydPlaying = true; btn.disabled = false; btn.innerHTML = '⏹ <span class="yd-l">' + (AR ? 'إيقاف' : 'Stop') + '</span>'; btn.title = AR ? 'إيقاف' : 'Stop';
+                    cap.textContent = AR ? '⏳ لحظة… يبدأ العرض' : '⏳ One moment…';   // (the live note on screen ends first)
                     var T = AR ? { move: '🚚 نقل', add: '➕ أُضيفت', sold: '💰 بيعت', res: '🔒 حُجزت', unres: '🔓 أُلغي حجزها' } : { move: '🚚 Moved', add: '➕ Added', sold: '💰 Sold', res: '🔒 Reserved', unres: '🔓 Unreserved' };
                     await yard.replay(evs, function (i, e) {
                         cap.innerHTML = esc(T[e.k] + ' ' + e.car + (e.k === 'move' ? ': ' + e.from + ' ← ' + e.to : ' · ' + e.to)) + '<small>' + esc(e.at) + ' · ' + (i + 1) + '/' + evs.length + '</small>';
                         if (window.F1App && i < 12) F1App.sound(e.k === 'sold' ? 'ok' : 'msg');
                     });
-                    cap.textContent = AR ? '✓ انتهى العرض — ' + (evs.length === 1 ? 'حركة واحدة' : evs.length === 2 ? 'حركتان' : evs.length + (evs.length <= 10 ? ' حركات' : ' حركة')) + ' اليوم' : '✓ Done — ' + evs.length + ' events today';
+                    ydPlaying = false; btn.innerHTML = was; btn.title = wasT;
+                    var tdy = r && r.today >= evs.length;   // a quiet day shows the week's last events
+                    cap.textContent = AR ? '✓ انتهى العرض — ' + (cut ? 'آخر ' : '') + (evs.length === 1 ? 'حركة واحدة' : evs.length === 2 ? 'حركتان' : evs.length + (evs.length <= 10 ? ' حركات' : ' حركة')) + (tdy ? ' اليوم' : ' (آخر الحركات)') : '✓ Done — ' + (cut ? 'the last ' : '') + evs.length + (tdy ? ' events today' : ' recent events');
                 } else cap.textContent = AR ? 'لا توجد حركة في المخزون اليوم حتى الآن' : 'Nothing has moved in the stock today yet';
                 setTimeout(function () { cap.classList.remove('on'); }, 3500);
                 ydBusy = false; btn.disabled = false;
@@ -3754,13 +3991,19 @@ priceLine + '\n' +
         new MutationObserver(function () {
             if (view !== 'groups' && view !== 'map') return;
             clearTimeout(tmr);
-            tmr = setTimeout(view === 'groups' ? buildGroups : (yard && !yd.hidden) ? function () { yard.match(ydMatch()); ydHits(); } : buildMap, 80);   // the 3D yard dims what the filters leave out
+            tmr = setTimeout(view === 'groups' ? buildGroups : (yard && !yd.hidden) ? function () {   // the 3D yard dims what the filters leave out
+                var m = ydMatch(), sig = ydSig(m);
+                if (sig === ydSeen) return;   // (a style that did not show or hide a car: the yard stays as it is)
+                ydSeen = sig;
+                yard.match(m, !!ydPanelKey); ydHits(); ydFilters();
+                if (ydPanelKey) { ydPanel(ydPanelKey, false); yard.lot(ydPanelKey); }   // a branch's list is open: the camera stays on that branch
+            } : buildMap, 80);
         })
             .observe(grid, { subtree: true, attributes: true, attributeFilter: ['style'] });
         if (INV3D && ydCan()) {   // 🧊 3D only: the yard is the stock view, right under the search
             document.body.classList.add('inv3d');
             var band = document.getElementById('controlBand'); if (band && band.parentNode) band.parentNode.insertBefore(yd, band.nextSibling);
-            setView('map', true);
+            setView('map', true); ydFitH();
         }
         else setView(view);
     }

@@ -599,6 +599,7 @@ body {
     background:var(--bg-input);
     border-radius:var(--radius-sm);
     padding:11px 13px;
+    min-width:0; overflow-wrap:anywhere;   /* a long chassis number wraps instead of widening the page */
 }
 .detail-item .di-label { font-size:11px; color:var(--muted); font-weight:600; letter-spacing:.05em; text-transform:uppercase; margin-bottom:4px; }
 .detail-item .di-value { font-size:14px; font-weight:700; color:var(--text); }

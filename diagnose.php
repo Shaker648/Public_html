@@ -47,20 +47,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['do'] ?? '') === 'fix_perms
 
 /* the fingerprints of the files as they were sent (filled in when this page was made) */
 $EXPECTED = /*EXPECTED*/[
-    'notify_prompt.php' => '14f46f7307b8e7cfbc2612cfb42daf1e',
+    'notify_prompt.php' => 'a09ee96e899f8a7da13f272dd2e80008',
     'bottom_nav.php' => '50a16add2eed5078ff203c98972c2467',
     'app_shell.php' => '94a90c9320cc1008fd6d5307bd82f1e1',
     'app.css' => '8534603acf4b51e44bfd557bb342d060',
     'app.js' => '2a4f59846d479735667a3000ab771932',
     'car_search.php' => '24a503fde2eec6007fd32387dc1387e0',
-    'offline.html' => '84a64a0b2a88bb042809b97459bf6cff',
+    'offline.html' => '5dfbf893108b715b1800a9cd6115d752',
     'car_peek.php' => '7f3e70528a2ccb2568e3cc7936904a17',
     'my_day.php' => '7007f592a951d091a00f5ad3a94ef675',
     'check_auto.php' => '35acda6a8034e8389b97bc9756379bf5',
     'devices.php' => 'aa3080275f33907749bfa35c130fadd6',
     'devices_helpers.php' => '16e310d01a8991170034bd2fe1c22ff1',
     'loc_ping.php' => '233619574e85394ab171f859cfff8f8a',
-    'day_replay.php' => '60ce88fcac3626268daa283f718a6af0',
+    'day_replay.php' => 'd15a47febe750f492374f00cdaf55169',
     'who_where.php' => '5888eeccbabebd6845cab9cd265d4c17',
     'must_read.php' => 'ea7c58c8756ef9af054fcffeadc6274d',
     'must_read_helpers.php' => '525e32fb772d17ad4925a37558dbea71',
@@ -83,25 +83,31 @@ $EXPECTED = /*EXPECTED*/[
     'transfer_lock.php' => '1aafbdf45098be98363d82aeab199a0b',
     'attendance.php' => 'f30453c41a427bc7d66412fc81092c90',
     'attendance_admin.php' => '7bf39922136e55833c987c2e0e86e9c3',
-    'notifications_admin.php' => 'ec940b3a1089f7ac14d5789ccd72ec2c',
-    'dashboard.php' => 'eb6d8e854502c5c48ebbbecc927712eb',
+    'notifications_admin.php' => 'fd2449b2f97e41089595d5d2e24371bc',
+    'dashboard.php' => 'a65e52bb35850a081411982291c3400f',
     'prices.php' => '0a1e32c255c2bacab37f16fee0563a23',
     'pricing_helpers.php' => '8a07e7ac7fba1194fd3fce1df9b23d9b',
     'pwa_head.php' => '5bcf1664b82d3459279445d292fbed1f',
     'notify_style.php' => '398c976110ac36a1b23c825f3f228746',
     'stock_check.php' => '0f225e8023509007bf2f8a5c5c33aae2',
-    'transfer_receive.php' => 'a8dd4ac2e950d5b891dbc4cb23aef6c2',
+    'transfer_receive.php' => '53c6985d91969eb51889844f046cc443',
     'notify_popup.php' => '6b8c96fbb24e51b81a1697baa27f2a08',
     'notify_feed.php' => 'cb14b135350e87bcb8f5460b04066575',
     'chatbot_widget.php' => '8636fc1054f74536036aa874cb44464c',
     'chatbot_api.php' => '01c5964ef4f708b3bfd08e779eddf451',
-    'sw.js' => '4676a73c7396bb0cc5aa57a30db2b89e',
+    'sw.js' => '42028f17e9d4983abdf08be748db45e5',
     'push_client.js' => 'c957bb62b5f9c54b2866224d99b3271f',
     'stock_check_extras.php' => '36efe402b621ea57dd42711fba447d0c',
-    'yard3d.js' => '077243c16e2081ad61f75c7394be99da',
+    'yard3d.js' => '7ed3eb6b62b6b8becaada863cd0fdfc8',
     'sys_update.php' => 'e631f5c011eb1c43671ef8ed615023a2',
     'sys_update_helpers.php' => 'c423d3940a7a397f96d739cd8a9ae8b6',
     'inv_view.php' => '0ead13597e9de158bd761bc0400f85c2',
+    'forecast.php' => 'df29ba3b64131a786d2fa1ab1d62e193',
+    'sales_analytics.php' => '7abb7bacce0ccf5ce15dc0488d4ce384',
+    'sold_inventory.php' => '34e46a1e4b7fbfdc23204914d1a14359',
+    'transfer_vehicle.php' => 'ae5440b2030b22bc9b2aad1b4597a768',
+    'user_activity.php' => '0a1f48f2e1e9486322bee536473ea9cb',
+    'weekly_summary.php' => '5bc46ef1f97efd128e57b2e4e2c49831',
 ]/*/EXPECTED*/;
 
 $rows = [];
@@ -253,7 +259,7 @@ h2{font-size:15px;margin:20px 0 8px;color:#c4b5fd}
 .r.no{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4)}.r.no span{color:#fecaca;font-weight:700}
 .i{width:24px;text-align:center}
 @media (max-width:600px){.r{flex-wrap:wrap}.r b{min-width:0;flex:1}.r span:last-child{flex-basis:100%;padding-inline-start:34px}}
-iframe{position:absolute;width:390px;height:700px;left:-9999px;top:0;border:0}
+iframe{position:fixed;width:390px;height:700px;left:0;top:0;border:0;opacity:0;pointer-events:none;z-index:-1}   /* (out of sight without widening the page) */
 </style>
 </head>
 <body>
