@@ -921,7 +921,13 @@ function notify_message(PDO $pdo, string $event, array $d, string $lang): array
             break;
         case 'sys_update':   // 📲 «تحديث النظام»: installing now · available, installs by itself at a time · the time came
             $um = max(1, (int)($d['minutes'] ?? 3)); $ut = trim((string)($d['title'] ?? '')); $uk = (string)($d['kind'] ?? 'now');
-            if ($uk === 'later') {
+            if ($uk === 'warn') {   // 🧪 the self-test after it found problems (admins only)
+                $title = '🧪 ' . ($ar ? 'الفحص الذاتي بعد التحديث وجد ملاحظات' : 'The self-test after the update found problems');
+                foreach ((array)($d[$ar ? 'items_ar' : 'items_en'] ?? []) as $it) $body[] = (string)$it;
+                if (!empty($d['more'])) $body[] = $ar ? '… و' . (int)$d['more'] . ' غيرها' : '… and ' . (int)$d['more'] . ' more';
+                $body[] = $ar ? '🔧 افتح «فحص النظام» لتفاصيل كل ملف' : '🔧 Open the system check for each file';
+                $url = 'diagnose.php?lang=' . $lang;
+            } elseif ($uk === 'later') {
                 $at = (int)($d['at'] ?? time()); $dd = (int)round((strtotime(date('Y-m-d', $at)) - strtotime(date('Y-m-d'))) / 86400);
                 $day = $ar ? ($dd <= 0 ? 'اليوم' : ($dd === 1 ? 'غداً' : 'يوم ' . ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][(int)date('w', $at)]))
                            : ($dd <= 0 ? 'today' : ($dd === 1 ? 'tomorrow' : 'on ' . date('l', $at)));

@@ -289,11 +289,12 @@ window.addEventListener('error', function (e) {
 .ld-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.05);font-size:13px}
 .ld-h .i{flex:1;min-width:200px}.ld-h small{display:block;color:var(--mut);font-weight:700}
 .ld-opts.three{grid-template-columns:repeat(3,1fr)}
-/* 📲 the two tabs, and «تحديث النظام» */
-.ld-tabs{display:flex;gap:6px;padding:5px;margin:0 0 14px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
-.ld-tabs button{flex:1;height:44px;border:0;border-radius:12px;background:none;color:var(--mut);font:inherit;font-size:14.5px;font-weight:900;cursor:pointer}
-.ld-tabs button.on{background:linear-gradient(90deg,#1e3a8a,#312e81);color:#fff;box-shadow:0 6px 18px rgba(30,58,138,.35)}
-.ld-tabs button b{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-inline-start:6px;padding:0 6px;border-radius:999px;background:#38bdf8;color:#082f49;font-size:12px}
+/* 📲 «تحديث النظام»: a faint, folded line at the very bottom */
+.su-hide{margin:120px 0 4px;text-align:center}
+.su-tw{margin-top:8px;padding:9px 11px;border-radius:12px;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.35);color:#fde68a;font-size:12.5px;font-weight:800}
+.su-tw small{display:block;margin-top:3px;color:#fcd34d;font-weight:700}.su-tw a{display:inline-block;margin-top:6px;color:#7dd3fc;font-weight:800}
+.su-hide button{padding:12px 18px;border:0;background:none;color:var(--mut);opacity:.3;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer}
+.su-hide button:hover,.su-hide button:focus-visible,.su-hide button[aria-expanded="true"]{opacity:.85}
 .su-tab .ld-o.on{border-color:rgba(56,189,248,.6);background:rgba(56,189,248,.08)}.su-tab .ld-o input{accent-color:#38bdf8}
 .su-grp{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .su-grp button,.su-m button{height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--txt);font:inherit;font-size:12.5px;font-weight:800;cursor:pointer}
@@ -330,13 +331,6 @@ window.addEventListener('error', function (e) {
         </div>
     </header>
 
-    <?php if ($isAdmin): ?>
-    <div class="ld-tabs" role="tablist">
-        <button type="button" class="on" data-tab="stop" role="tab">🔒 <?= $ar ? 'إيقاف النظام' : 'Stop the system' ?></button>
-        <button type="button" data-tab="update" role="tab">📲 <?= $ar ? 'تحديث النظام' : 'System update' ?><?= $updLive ? '<b>' . $updLive . '</b>' : '' ?></button>
-    </div>
-    <?php endif; ?>
-    <div id="tabStop">
     <!-- stopped right now -->
     <section class="nf-card">
         <h2>⛔ <?= $ar ? 'موقوف عنهم النظام الآن' : 'Stopped right now' ?> <span class="nf-count"><?= count($active) ?></span></h2>
@@ -520,10 +514,10 @@ window.addEventListener('error', function (e) {
         </div>
         <?php endforeach; ?>
     </section>
-    </div><!-- /tabStop -->
     <?php if ($isAdmin): ?>
-    <!-- 📲 «تحديث النظام»: admins only -->
-    <div id="tabUpdate" class="su-tab" hidden>
+    <!-- 📲 «تحديث النظام»: admins only — out of the way at the very bottom of the page, folded, faint -->
+    <div class="su-hide"><button type="button" id="suOpen" aria-expanded="false" aria-controls="suPanel">📲 <?= $ar ? 'تحديث النظام' : 'System update' ?><?= $updLive ? ' · ' . $updLive : '' ?></button></div>
+    <div id="suPanel" class="su-tab" hidden>
     <section class="nf-card">
         <h2>📲 <?= $ar ? 'تثبيت تحديث جديد' : 'Install a new update' ?></h2>
         <p class="nf-note"><?= $ar ? 'على كل أجهزة من تختارهم يظهر «جاري تثبيت تحديث جديد» طوال المدة التي تحددها، ثم يفتح النظام وحده ويرون ما الجديد. من لا يستخدم النظام وقتها يُثبَّت عنده عندما يفتحه. من عنده جرد أو إيقاف أو رسالة إلزامية يُثبَّت عنده بعد انتهائها. لا يُغلق النظام عن أي أدمن.'
@@ -573,6 +567,11 @@ window.addEventListener('error', function (e) {
                 $extra = $pp['state'] === 'installing' && (int)$pp['left_s'] > 0 ? ' ' . floor((int)$pp['left_s'] / 60) . ':' . str_pad((string)((int)$pp['left_s'] % 60), 2, '0', STR_PAD_LEFT) : ''; ?>
                 <span class="<?= $pp['state'] ?>" title="<?= htmlspecialchars($ar ? ['done' => 'تم التثبيت', 'installing' => 'يُثبَّت الآن', 'waiting' => 'بانتظار الموعد', 'not_open' => 'لم يفتح النظام بعد', 'missed' => 'لم يُثبَّت'][$pp['state']] : $pp['state']) ?>"><?= $ic ?> <?= htmlspecialchars($pp['username']) ?><?= $extra ?></span>
             <?php endforeach; ?></div>
+            <?php $tw = !empty($u['test_warn']) ? json_decode((string)$u['test_warn'], true) : null; if (is_array($tw) && $tw): ?>
+            <div class="su-tw">🧪 <?= $ar ? 'الفحص الذاتي بعد هذا التحديث وجد ملاحظات:' : 'The self-test after this update found problems:' ?>
+                <?php foreach (array_slice($tw, 0, 8) as $b): ?><small><?= htmlspecialchars((string)($b[$ar ? 'ar' : 'en'] ?? '')) ?></small><?php endforeach; ?>
+                <a href="diagnose.php?lang=<?= $lang ?>">🔧 <?= $ar ? 'افتح فحص النظام' : 'Open the system check' ?></a></div>
+            <?php endif; ?>
             <?php if (in_array($u['status'], ['scheduled', 'running'], true)): ?><div class="acts">
                 <?php if ($u['status'] === 'scheduled'): ?><button type="button" data-ucancel="<?= (int)$u['id'] ?>">✖ <?= $ar ? 'إلغاء التحديث' : 'Cancel it' ?></button><?php endif; ?>
                 <button type="button" data-ufinish="<?= (int)$u['id'] ?>">⏹ <?= $ar ? 'إنهاء الآن وفتح النظام' : 'End now and open the system' ?></button>
@@ -587,15 +586,15 @@ window.addEventListener('error', function (e) {
         const $ = id => document.getElementById(id);
         const post = d => fetch(location.pathname, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ csrf: CSRF }, d)) }).then(r => r.json()).catch(() => ({ ok: false }));
         const say = (t, ok) => { const m = $('suMsg'); m.textContent = t; m.className = 'nf-msg ' + (ok ? 'ok' : 'bad'); };
-        /* the two tabs (the update tab is remembered in the address: #update) */
-        const tabs = [...document.querySelectorAll('.ld-tabs [data-tab]')];
-        function show(t) {
-            $('tabStop').hidden = t !== 'stop'; $('tabUpdate').hidden = t !== 'update';
-            tabs.forEach(b => { b.classList.toggle('on', b.dataset.tab === t); b.setAttribute('aria-selected', b.dataset.tab === t ? 'true' : 'false'); });
-            try { history.replaceState(null, '', location.pathname + location.search + (t === 'update' ? '#update' : '')); } catch (e) {}
+        /* the fold at the bottom (open is remembered in the address: #update) */
+        const panel = $('suPanel'), fold = $('suOpen');
+        function unfold(on, smooth) {
+            panel.hidden = !on; fold.setAttribute('aria-expanded', on ? 'true' : 'false');
+            try { history.replaceState(null, '', location.pathname + location.search + (on ? '#update' : '')); } catch (e) {}
+            if (on) fold.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' });
         }
-        tabs.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
-        if (location.hash === '#update') show('update');
+        fold.addEventListener('click', () => unfold(panel.hidden, true));
+        if (location.hash === '#update') unfold(true, false);
         /* who */
         const ppl = [...document.querySelectorAll('#suPpl .su-p')];
         ppl.forEach(p => p.addEventListener('click', () => p.classList.toggle('on')));
@@ -644,8 +643,8 @@ window.addEventListener('error', function (e) {
         }));
         /* while an update is going on, the list follows it */
         const filling = () => ppl.some(p => p.classList.contains('on')) || $('suT').value.trim() !== '' || $('suN').value.trim() !== ''
-                           || !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tabUpdate input, #tabUpdate textarea'));
-        if (LIVE) setInterval(() => { if (!document.hidden && !$('tabUpdate').hidden && !filling()) location.reload(); }, 20000);   // never while a new one is being filled in
+                           || !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#suPanel input, #suPanel textarea'));
+        if (LIVE) setInterval(() => { if (!document.hidden && !panel.hidden && !filling()) location.reload(); }, 20000);   // never while a new one is being filled in
     })();
     </script>
     <?php endif; ?>
