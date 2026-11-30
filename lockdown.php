@@ -40,6 +40,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$isAdmin || !function_exists('loc_ping_create')) break;
                 $pid = loc_ping_create($pdo, (int)($in['uid'] ?? 0), $me);
                 echo json_encode(['ok' => $pid > 0, 'error' => $pid ? '' : 'busy']); exit;
+            case 'upd_create':   // 📲 «تحديث النظام»: now, or at a time the admin chose
+                if (!$isAdmin || !function_exists('sys_update_create')) break;
+                $id = sys_update_create($pdo, (array)($in['uids'] ?? []), (int)($in['minutes'] ?? 3), ($in['when'] ?? '') === 'later' ? (string)($in['at'] ?? '') : null,
+                                        (string)($in['title'] ?? ''), (string)($in['notes'] ?? ''), $me, isset($in['tz']) && is_numeric($in['tz']) ? (int)$in['tz'] : null);
+                echo json_encode(['ok' => $id > 0, 'id' => $id, 'error' => $id === -1 ? 'time' : ($id ? '' : 'nobody')]); exit;
+            case 'upd_cancel':
+                if (!$isAdmin || !function_exists('sys_update_cancel')) break;
+                echo json_encode(['ok' => sys_update_cancel($pdo, (int)($in['id'] ?? 0))]); exit;
+            case 'upd_finish':
+                if (!$isAdmin || !function_exists('sys_update_finish')) break;
+                echo json_encode(['ok' => sys_update_finish($pdo, (int)($in['id'] ?? 0))]); exit;
             case 'lock':
                 $n = 0;
                 foreach (array_unique(array_map('intval', (array)($in['uids'] ?? []))) as $u) {
@@ -93,6 +104,18 @@ $active = $pdo->query("SELECT l.*, u.username, TIMESTAMPDIFF(SECOND, l.locked_at
                        WHERE l.unlocked_at IS NULL ORDER BY l.locked_at DESC")->fetchAll(PDO::FETCH_ASSOC);
 $lockedIds = array_map('intval', array_column($active, 'user_id'));
 $history = $pdo->query("SELECT l.*, u.username FROM user_locks l JOIN users u ON u.id = l.user_id WHERE l.unlocked_at IS NOT NULL ORDER BY l.locked_at DESC LIMIT 20")->fetchAll(PDO::FETCH_ASSOC);
+/* 📲 «تحديث النظام» (admins): the last updates person by person, and how many devices each person has */
+$upd = []; $devN = [];
+if ($isAdmin && function_exists('sys_update_recent')) {
+    try { $upd = sys_update_recent($pdo); } catch (Throwable $e) { error_log('lockdown upd: ' . $e->getMessage()); }
+    try { foreach ($pdo->query("SELECT user_id, COUNT(*) n FROM user_devices WHERE revoked = 0 GROUP BY user_id") as $r) $devN[(int)$r['user_id']] = (int)$r['n']; } catch (Throwable $e) {}
+}
+$updLive = count(array_filter($upd, fn($u) => in_array($u['status'], ['scheduled', 'running'], true)));
+$suWhen = function (int $ts) use ($ar, $lang): string {   // «اليوم / غداً / يوم … الساعة …»
+    $dd = (int)round((strtotime(date('Y-m-d', $ts)) - strtotime(date('Y-m-d'))) / 86400);
+    $day = $ar ? ($dd === 0 ? 'اليوم' : ($dd === 1 ? 'غداً' : ($dd === -1 ? 'أمس' : date('d/m', $ts)))) : ($dd === 0 ? 'today' : ($dd === 1 ? 'tomorrow' : ($dd === -1 ? 'yesterday' : date('d/m', $ts))));
+    return $day . ' ' . smart_time_label($ts, $lang);
+};
 
 $kindLbl = $ar ? ['manual' => '✋ يدوي', 'check' => '📋 جرد مفاجئ', 'transfer' => '🚚 استلام', 'chassis' => '🔑 إدخال غير صحيح'] : ['manual' => '✋ Manual', 'check' => '📋 Stock check', 'transfer' => '🚚 Receiving', 'chassis' => '🔑 Wrong entry'];
 /* admins only: what was typed against the real chassis number */
@@ -266,6 +289,32 @@ window.addEventListener('error', function (e) {
 .ld-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.05);font-size:13px}
 .ld-h .i{flex:1;min-width:200px}.ld-h small{display:block;color:var(--mut);font-weight:700}
 .ld-opts.three{grid-template-columns:repeat(3,1fr)}
+/* 📲 the two tabs, and «تحديث النظام» */
+.ld-tabs{display:flex;gap:6px;padding:5px;margin:0 0 14px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.ld-tabs button{flex:1;height:44px;border:0;border-radius:12px;background:none;color:var(--mut);font:inherit;font-size:14.5px;font-weight:900;cursor:pointer}
+.ld-tabs button.on{background:linear-gradient(90deg,#1e3a8a,#312e81);color:#fff;box-shadow:0 6px 18px rgba(30,58,138,.35)}
+.ld-tabs button b{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-inline-start:6px;padding:0 6px;border-radius:999px;background:#38bdf8;color:#082f49;font-size:12px}
+.su-tab .ld-o.on{border-color:rgba(56,189,248,.6);background:rgba(56,189,248,.08)}.su-tab .ld-o input{accent-color:#38bdf8}
+.su-grp{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.su-grp button,.su-m button{height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--txt);font:inherit;font-size:12.5px;font-weight:800;cursor:pointer}
+.su-m{display:flex;flex-wrap:wrap;gap:6px}.su-m button{height:38px;padding:0 14px}
+.su-m button.on{background:linear-gradient(90deg,#0ea5e9,#6366f1);border-color:transparent;color:#fff}
+.su-p{height:auto;min-height:40px;padding:5px 13px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--txt);font:inherit;font-size:13px;font-weight:800;cursor:pointer;text-align:start;line-height:1.35}
+.su-p small{display:block;font-size:11px;color:var(--mut);font-weight:700}
+.su-p.on{background:linear-gradient(90deg,#0369a1,#4338ca);border-color:transparent;color:#fff}.su-p.on small{color:#e0f2fe}
+.su-in{min-height:0;height:46px}
+.su-go{background:linear-gradient(90deg,#0ea5e9,#6366f1)}
+.su-prev{margin-top:12px;width:100%;height:46px;border-radius:14px;border:1px dashed rgba(125,211,252,.5);background:rgba(56,189,248,.06);color:#bae6fd;font:inherit;font-size:14.5px;font-weight:900;cursor:pointer}
+.su-u{padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06)}.su-u:last-child{border-bottom:0}
+.su-u .h{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.su-u .h b{font-size:15px}
+.su-st{font-size:12px;font-weight:900;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.06)}
+.su-st.scheduled{background:rgba(250,204,21,.14);color:#fde68a}.su-st.running{background:rgba(56,189,248,.16);color:#bae6fd}.su-st.done{background:rgba(34,197,94,.14);color:#bbf7d0}.su-st.cancelled{color:var(--mut)}
+.su-u .m{margin-top:4px;font-size:12.5px;color:var(--mut);font-weight:700}
+.su-who{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.su-who span{font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+.su-who .done{border-color:rgba(34,197,94,.45);color:#bbf7d0}.su-who .installing{border-color:rgba(56,189,248,.55);color:#bae6fd}.su-who .missed{opacity:.6}
+.su-u .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.su-u .acts button{height:36px;padding:0 13px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--txt);font:inherit;font-size:12.5px;font-weight:800;cursor:pointer}
 @media (max-width:640px){.ld-opts,.ld-opts.three{grid-template-columns:1fr}}
 </style>
 </head>
@@ -281,6 +330,13 @@ window.addEventListener('error', function (e) {
         </div>
     </header>
 
+    <?php if ($isAdmin): ?>
+    <div class="ld-tabs" role="tablist">
+        <button type="button" class="on" data-tab="stop" role="tab">🔒 <?= $ar ? 'إيقاف النظام' : 'Stop the system' ?></button>
+        <button type="button" data-tab="update" role="tab">📲 <?= $ar ? 'تحديث النظام' : 'System update' ?><?= $updLive ? '<b>' . $updLive . '</b>' : '' ?></button>
+    </div>
+    <?php endif; ?>
+    <div id="tabStop">
     <!-- stopped right now -->
     <section class="nf-card">
         <h2>⛔ <?= $ar ? 'موقوف عنهم النظام الآن' : 'Stopped right now' ?> <span class="nf-count"><?= count($active) ?></span></h2>
@@ -464,6 +520,135 @@ window.addEventListener('error', function (e) {
         </div>
         <?php endforeach; ?>
     </section>
+    </div><!-- /tabStop -->
+    <?php if ($isAdmin): ?>
+    <!-- 📲 «تحديث النظام»: admins only -->
+    <div id="tabUpdate" class="su-tab" hidden>
+    <section class="nf-card">
+        <h2>📲 <?= $ar ? 'تثبيت تحديث جديد' : 'Install a new update' ?></h2>
+        <p class="nf-note"><?= $ar ? 'على كل أجهزة من تختارهم يظهر «جاري تثبيت تحديث جديد» طوال المدة التي تحددها، ثم يفتح النظام وحده ويرون ما الجديد. من لا يستخدم النظام وقتها يُثبَّت عنده عندما يفتحه. من عنده جرد أو إيقاف أو رسالة إلزامية يُثبَّت عنده بعد انتهائها. لا يُغلق النظام عن أي أدمن.'
+                                   : 'On every device of the people you choose, «installing a new update» shows for the minutes you set; then the system opens by itself and they see what is new. Whoever is not using the system then gets it when they open it. Anyone in a stock check, a stop or a mandatory message gets it after that. It never closes for an admin.' ?></p>
+        <label class="ld-l">👥 <?= $ar ? 'لمن؟' : 'For whom?' ?></label>
+        <div class="su-grp">
+            <button type="button" data-sug="*">👥 <?= $ar ? 'الكل' : 'Everyone' ?></button>
+            <button type="button" data-sug="manager">🧑‍💼 <?= $ar ? 'المدراء' : 'Managers' ?></button>
+            <button type="button" data-sug="sales">🛒 <?= $ar ? 'المبيعات' : 'Sales' ?></button>
+            <button type="button" data-sug="none">✖ <?= $ar ? 'إلغاء التحديد' : 'Clear' ?></button>
+        </div>
+        <div class="ld-ppl" id="suPpl">
+            <?php foreach ($people as $p): if ($p['role'] === 'admin') continue; $pid = (int)$p['id']; $dn = $devN[$pid] ?? 0; ?>
+            <button type="button" class="su-p" data-u="<?= $pid ?>" data-role="<?= htmlspecialchars($p['role']) ?>"><?= htmlspecialchars($p['username']) ?>
+                <small><?= $p['role'] === 'manager' ? ($ar ? '🧑‍💼 مدير · ' : '🧑‍💼 manager · ') : '' ?><?= $dn ? '📱 ' . ($ar ? ($dn === 1 ? 'جهاز واحد' : ($dn === 2 ? 'جهازان' : $dn . ' أجهزة')) : $dn . ' device' . ($dn > 1 ? 's' : '')) : ($ar ? '📱 لم يسجّل دخوله بعد' : '📱 not signed in yet') ?></small></button>
+            <?php endforeach; ?>
+        </div>
+        <label class="ld-l">🏷️ <?= $ar ? 'اسم التحديث (اختياري)' : 'The update\'s name (optional)' ?></label>
+        <input class="ld-in su-in" id="suT" maxlength="120" placeholder="<?= $ar ? 'مثال: الإصدار 2.5' : 'e.g. Version 2.5' ?>">
+        <label class="ld-l">✨ <?= $ar ? 'الجديد في هذا التحديث (اختياري — يرونه بعد التثبيت، سطر لكل ميزة)' : 'What is new (optional — shown after the install, one line each)' ?></label>
+        <textarea class="ld-in" id="suN" maxlength="2000" style="min-height:110px" placeholder="<?= $ar ? "مثال:\nساحة الفروع ثلاثية الأبعاد\nإشعار بكل إجابة في الجرد" : "e.g.\nThe 3D branch yard\nA notification for every answer in a stock check" ?>"></textarea>
+        <label class="ld-l">⏱️ <?= $ar ? 'مدة التثبيت على كل جهاز' : 'How long it installs on each device' ?></label>
+        <div class="su-m" id="suM"><?php foreach (SYSUP_MINUTES as $mm): ?><button type="button" data-m="<?= $mm ?>" class="<?= $mm === 3 ? 'on' : '' ?>"><?= $ar ? push_ar_mins($mm) : $mm . ' min' ?></button><?php endforeach; ?></div>
+        <label class="ld-l">🕐 <?= $ar ? 'متى؟' : 'When?' ?></label>
+        <div class="ld-opts">
+            <label class="ld-o on"><input type="radio" name="suW" value="now" checked><span><b>⚡ <?= $ar ? 'الآن' : 'Now' ?></b><small><?= $ar ? 'يبدأ التثبيت فوراً عند كل من يستخدم النظام الآن، وعند الباقين عندما يفتحونه' : 'It starts at once for whoever is using the system, and for the others when they open it' ?></small></span></label>
+            <label class="ld-o"><input type="radio" name="suW" value="later"><span><b>🕐 <?= $ar ? 'في وقت أحدده' : 'At a time I choose' ?></b><small><?= $ar ? 'يصلهم إشعار الآن بموعده، ويمكن لكل واحد تثبيته قبل الموعد؛ في الموعد يُثبَّت وحده' : 'They are told now; each may install it before then, and at that time it installs by itself' ?></small></span></label>
+        </div>
+        <input type="datetime-local" class="ld-in su-in" id="suAt" style="margin-top:8px" hidden>
+        <button type="button" class="su-prev" id="suPrev">👁 <?= $ar ? 'معاينة ما سيرونه (لا يتأثر أحد)' : 'Preview what they will see (nobody is affected)' ?></button>
+        <button type="button" class="ld-go su-go" id="suGo">📲 <?= $ar ? 'إرسال التحديث' : 'Send the update' ?></button>
+        <div class="nf-msg" id="suMsg"></div>
+    </section>
+    <section class="nf-card">
+        <h2>🗂️ <?= $ar ? 'التحديثات' : 'Updates' ?> <span class="nf-count"><?= count($upd) ?></span></h2>
+        <?php if (!$upd): ?><div class="nf-empty"><?= $ar ? 'لم يُرسل أي تحديث بعد' : 'No update sent yet' ?></div><?php endif; ?>
+        <?php foreach ($upd as $u):
+            $cnt = array_count_values(array_column($u['people'], 'state'));
+            $stL = $ar ? ['scheduled' => '🕓 مجدول — ' . $suWhen((int)$u['start_ts']), 'running' => '📲 يُثبَّت الآن', 'done' => '✅ انتهى', 'cancelled' => '✖ أُلغي']
+                       : ['scheduled' => '🕓 Scheduled — ' . $suWhen((int)$u['start_ts']), 'running' => '📲 Installing', 'done' => '✅ Finished', 'cancelled' => '✖ Cancelled']; ?>
+        <div class="su-u">
+            <div class="h"><b>📲 <?= htmlspecialchars((string)$u['title'] !== '' ? (string)$u['title'] : ($ar ? 'تحديث بدون اسم' : 'Unnamed update')) ?></b><span class="su-st <?= htmlspecialchars($u['status']) ?>"><?= $stL[$u['status']] ?? htmlspecialchars($u['status']) ?></span></div>
+            <div class="m">⏱️ <?= $ar ? push_ar_mins((int)$u['minutes']) : (int)$u['minutes'] . ' min' ?> · 🕐 <?= htmlspecialchars($suWhen((int)$u['start_ts'])) ?> · 👤 <?= htmlspecialchars((string)$u['created_by']) ?>
+                · ✅ <?= (int)($cnt['done'] ?? 0) ?> / <?= count($u['people']) ?><?= !empty($cnt['installing']) ? ' · 📲 ' . (int)$cnt['installing'] . ($ar ? ' يُثبَّت' : ' installing') : '' ?><?= !empty($cnt['not_open']) ? ' · ⏳ ' . (int)$cnt['not_open'] . ($ar ? ' لم يفتحوا النظام بعد' : ' not opened yet') : '' ?></div>
+            <div class="su-who"><?php foreach ($u['people'] as $pp):
+                $ic = ['done' => '✅', 'installing' => '📲', 'waiting' => '🕓', 'not_open' => '⏳', 'missed' => '✖'][$pp['state']] ?? '•';
+                $extra = $pp['state'] === 'installing' && (int)$pp['left_s'] > 0 ? ' ' . floor((int)$pp['left_s'] / 60) . ':' . str_pad((string)((int)$pp['left_s'] % 60), 2, '0', STR_PAD_LEFT) : ''; ?>
+                <span class="<?= $pp['state'] ?>" title="<?= htmlspecialchars($ar ? ['done' => 'تم التثبيت', 'installing' => 'يُثبَّت الآن', 'waiting' => 'بانتظار الموعد', 'not_open' => 'لم يفتح النظام بعد', 'missed' => 'لم يُثبَّت'][$pp['state']] : $pp['state']) ?>"><?= $ic ?> <?= htmlspecialchars($pp['username']) ?><?= $extra ?></span>
+            <?php endforeach; ?></div>
+            <?php if (in_array($u['status'], ['scheduled', 'running'], true)): ?><div class="acts">
+                <?php if ($u['status'] === 'scheduled'): ?><button type="button" data-ucancel="<?= (int)$u['id'] ?>">✖ <?= $ar ? 'إلغاء التحديث' : 'Cancel it' ?></button><?php endif; ?>
+                <button type="button" data-ufinish="<?= (int)$u['id'] ?>">⏹ <?= $ar ? 'إنهاء الآن وفتح النظام' : 'End now and open the system' ?></button>
+            </div><?php endif; ?>
+        </div>
+        <?php endforeach; ?>
+    </section>
+    </div>
+    <script>
+    (function () {
+        const CSRF = <?= json_encode($csrf) ?>, AR = <?= json_encode($ar) ?>, LANG = <?= json_encode($lang) ?>, LIVE = <?= (int)$updLive ?>;
+        const $ = id => document.getElementById(id);
+        const post = d => fetch(location.pathname, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ csrf: CSRF }, d)) }).then(r => r.json()).catch(() => ({ ok: false }));
+        const say = (t, ok) => { const m = $('suMsg'); m.textContent = t; m.className = 'nf-msg ' + (ok ? 'ok' : 'bad'); };
+        /* the two tabs (the update tab is remembered in the address: #update) */
+        const tabs = [...document.querySelectorAll('.ld-tabs [data-tab]')];
+        function show(t) {
+            $('tabStop').hidden = t !== 'stop'; $('tabUpdate').hidden = t !== 'update';
+            tabs.forEach(b => { b.classList.toggle('on', b.dataset.tab === t); b.setAttribute('aria-selected', b.dataset.tab === t ? 'true' : 'false'); });
+            try { history.replaceState(null, '', location.pathname + location.search + (t === 'update' ? '#update' : '')); } catch (e) {}
+        }
+        tabs.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
+        if (location.hash === '#update') show('update');
+        /* who */
+        const ppl = [...document.querySelectorAll('#suPpl .su-p')];
+        ppl.forEach(p => p.addEventListener('click', () => p.classList.toggle('on')));
+        document.querySelectorAll('[data-sug]').forEach(g => g.addEventListener('click', () => {
+            const k = g.dataset.sug;
+            if (k === 'none') { ppl.forEach(p => p.classList.remove('on')); return; }
+            const grp = ppl.filter(p => k === '*' || p.dataset.role === k), all = grp.length && grp.every(p => p.classList.contains('on'));
+            grp.forEach(p => p.classList.toggle('on', !all));
+        }));
+        /* how long, when */
+        let mins = 3;
+        document.querySelectorAll('#suM button').forEach(b => b.addEventListener('click', () => { mins = +b.dataset.m; document.querySelectorAll('#suM button').forEach(x => x.classList.toggle('on', x === b)); }));
+        const pad = n => String(n).padStart(2, '0'), local = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+        const when = () => (document.querySelector('input[name=suW]:checked') || {}).value || 'now';
+        document.querySelectorAll('input[name=suW]').forEach(r => r.addEventListener('change', () => {
+            const later = when() === 'later'; $('suAt').hidden = !later;
+            if (later && !$('suAt').value) { const d = new Date(Date.now() + 60 * 60000); d.setMinutes(0); $('suAt').value = local(d); }
+            $('suAt').min = local(new Date(Date.now() + 2 * 60000)); $('suAt').max = local(new Date(Date.now() + 7 * 86400000));
+        }));
+        /* 👁 what they will see (played quickly; nobody is affected) */
+        $('suPrev').addEventListener('click', () => {
+            location.href = 'sys_update.php?lang=' + LANG + '&preview=1&m=' + mins + '&t=' + encodeURIComponent($('suT').value.trim()) + '&n=' + encodeURIComponent($('suN').value.trim().slice(0, 1500));
+        });
+        /* 📲 send */
+        $('suGo').addEventListener('click', async () => {
+            const uids = ppl.filter(p => p.classList.contains('on')).map(p => +p.dataset.u), w = when(), at = $('suAt').value;
+            if (!uids.length) { say(AR ? 'اختر من سيُثبَّت عندهم التحديث' : 'Choose who gets the update', false); return; }
+            if (w === 'later' && !at) { say(AR ? 'اختر موعد التحديث' : 'Choose when', false); return; }
+            const dur = AR ? (mins === 1 ? 'دقيقة واحدة' : mins === 2 ? 'دقيقتان' : mins + (mins <= 10 ? ' دقائق' : ' دقيقة')) : mins + ' min';
+            const whenTxt = w === 'now' ? (AR ? 'الآن' : 'now') : at.replace('T', ' ');
+            if (!confirm((AR ? '📲 إرسال التحديث إلى ' + uids.length + (uids.length > 2 && uids.length <= 10 ? ' أشخاص' : ' شخص') + '؟\n⏱️ التثبيت: ' + dur + ' على كل جهاز\n🕐 ' + whenTxt
+                                : '📲 Send the update to ' + uids.length + ' people?\n⏱️ Installs for ' + dur + ' on each device\n🕐 ' + whenTxt))) return;
+            $('suGo').disabled = true;
+            const r = await post({ action: 'upd_create', uids, minutes: mins, when: w, at, tz: new Date().getTimezoneOffset(), title: $('suT').value, notes: $('suN').value });   // the moment meant on this device
+            if (r.ok) { say(AR ? '✓ تم إرسال التحديث' : '✓ The update was sent', true); setTimeout(() => { location.hash = 'update'; location.reload(); }, 700); return; }
+            $('suGo').disabled = false;
+            say(r.error === 'time' ? (AR ? 'اختر وقتاً بعد دقيقة على الأقل من الآن، وخلال أسبوع' : 'Choose a time at least a minute from now, within a week') : r.error === 'nobody' ? (AR ? 'لا يوجد أحد ممن اخترتهم يمكن إرسال التحديث له' : 'Nobody chosen can get it') : (AR ? 'تعذّر الإرسال' : 'Could not send'), false);
+        });
+        document.querySelectorAll('[data-ucancel]').forEach(b => b.addEventListener('click', async () => {
+            if (!confirm(AR ? 'إلغاء هذا التحديث قبل موعده؟' : 'Cancel this update before its time?')) return;
+            b.disabled = true; const r = await post({ action: 'upd_cancel', id: +b.dataset.ucancel }); if (r.ok) { location.hash = 'update'; location.reload(); } else b.disabled = false;
+        }));
+        document.querySelectorAll('[data-ufinish]').forEach(b => b.addEventListener('click', async () => {
+            if (!confirm(AR ? 'إنهاء التحديث الآن؟ يفتح النظام فوراً عند كل من يُثبَّت عنده، ومن لم يبدأ لن يُثبَّت عنده.' : 'End it now? The system opens at once for everyone installing it; whoever has not started will not get it.')) return;
+            b.disabled = true; const r = await post({ action: 'upd_finish', id: +b.dataset.ufinish }); if (r.ok) { location.hash = 'update'; location.reload(); } else b.disabled = false;
+        }));
+        /* while an update is going on, the list follows it */
+        const filling = () => ppl.some(p => p.classList.contains('on')) || $('suT').value.trim() !== '' || $('suN').value.trim() !== ''
+                           || !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tabUpdate input, #tabUpdate textarea'));
+        if (LIVE) setInterval(() => { if (!document.hidden && !$('tabUpdate').hidden && !filling()) location.reload(); }, 20000);   // never while a new one is being filled in
+    })();
+    </script>
+    <?php endif; ?>
 </div>
 <script>
 /* ✏️ edit the reason — self-contained: builds its own box on click, so nothing

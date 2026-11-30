@@ -71,6 +71,7 @@ function notify_events(): array
         'must_answer'      => ['تأكيد رسالة إلزامية وإجابة السؤال',  'A mandatory message confirmed, with the answer', '✅', ['admin'], true, true, 'live'],
         'must_wrong'       => ['إجابة خاطئة على سؤال رسالة إلزامية', 'Wrong answer on a mandatory message', '❌', ['admin'], true, true, 'live'],
         'loc_ping'         => ['طلب تأكيد التواجد في الفرع',       'Asked to confirm you are at the branch', '📍', [], true, true, 'live'],
+        'sys_update'       => ['تحديث النظام',                      'System update',              '📲', [], true, true, 'live'],
         'loc_result'       => ['نتيجة تأكيد التواجد',              'Location confirmation result', '📍', ['admin'], true, null, 'live'],
         'weekly_card'      => ['التقرير الأسبوعي لكل فرع (السبت)', 'Weekly branch report (Saturday)', '🗓️', ['admin'], true, null, 'live'],
         'login_new'        => ['تسجيل دخول من جهاز جديد',         'Sign-in from a new device',  '🔐', ['admin'], true, null, 'live'],
@@ -918,6 +919,24 @@ function notify_message(PDO $pdo, string $event, array $d, string $lang): array
                 else $body[] = $tally;
             }
             break;
+        case 'sys_update':   // 📲 «تحديث النظام»: installing now · available, installs by itself at a time · the time came
+            $um = max(1, (int)($d['minutes'] ?? 3)); $ut = trim((string)($d['title'] ?? '')); $uk = (string)($d['kind'] ?? 'now');
+            if ($uk === 'later') {
+                $at = (int)($d['at'] ?? time()); $dd = (int)round((strtotime(date('Y-m-d', $at)) - strtotime(date('Y-m-d'))) / 86400);
+                $day = $ar ? ($dd <= 0 ? 'اليوم' : ($dd === 1 ? 'غداً' : 'يوم ' . ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][(int)date('w', $at)]))
+                           : ($dd <= 0 ? 'today' : ($dd === 1 ? 'tomorrow' : 'on ' . date('l', $at)));
+                $hm = function_exists('smart_time_label') ? smart_time_label($at, $lang) : date('H:i', $at);
+                $title = '📲 ' . ($ar ? 'تحديث جديد متاح للنظام' : 'A new system update is available');
+                $body[] = $ar ? '⏰ يُثبَّت تلقائياً ' . $day . ' الساعة ' . $hm . ' — حوالي ' . push_ar_mins($um) : '⏰ It installs by itself ' . $day . ' at ' . $hm . ' — about ' . $um . ' min';
+                $body[] = $ar ? '📲 اضغط هنا لتثبيته الآن، أو اتركه لموعده' : '📲 Tap here to install it now, or leave it for then';
+                $url = 'sys_update.php?lang=' . $lang . '&ask=1';
+            } else {
+                $title = '📲 ' . ($ar ? ($uk === 'start' ? 'بدأ تثبيت تحديث النظام' : 'جاري تثبيت تحديث جديد للنظام') : ($uk === 'start' ? 'The system update is installing' : 'A new system update is installing'));
+                $body[] = $ar ? '🔄 يُغلق النظام على أجهزتك حوالي ' . push_ar_mins($um) . ' أثناء التثبيت، ثم يفتح وحده' : '🔄 The system closes on your devices for about ' . $um . ' min while it installs, then opens by itself';
+                $url = 'sys_update.php?lang=' . $lang;
+            }
+            if ($ut !== '') $body[] = '✨ ' . $ut;
+            break;
         case 'loc_ping':
             $title = '📍 ' . ($ar ? 'مطلوب تأكيد تواجدك في الفرع — النظام مغلق' : 'Confirm you are at the branch — your system is closed');
             $body[] = $ar ? 'افتح النظام الآن واضغط «إرسال موقعي» — يُفتح النظام فور إرسال الموقع' : 'Open the system and press "Send my location" — it opens as soon as the location is sent';
@@ -1219,7 +1238,7 @@ function notify_message(PDO $pdo, string $event, array $d, string $lang): array
         default:
             $title = $ev[2] . ' ' . ($ar ? $ev[0] : $ev[1]);
     }
-    $noBy = ['test', 'must_remind', 'must_edited', 'must_locked', 'must_answer', 'must_wrong', 'check_suspect', 'check_time_req', 'check_time_ans', 'check_case', 'check_pair', 'loc_ping', 'loc_result', 'weekly_card', 'login_new', 'check_plan', 'user_locked', 'check_tick', 'transfer_missing', 'transfer_resolved', 'check_start', 'check_warn', 'check_locked', 'check_done', 'transfer_received', 'duty_start', 'duty_warn', 'duty_locked', 'duty_done', 'duty_unlocked', 'sale_celebrate', 'last_car', 'reserve_old', 'stock_aged', 'transfer_unconfirmed',
+    $noBy = ['test', 'sys_update', 'must_remind', 'must_edited', 'must_locked', 'must_answer', 'must_wrong', 'check_suspect', 'check_time_req', 'check_time_ans', 'check_case', 'check_pair', 'loc_ping', 'loc_result', 'weekly_card', 'login_new', 'check_plan', 'user_locked', 'check_tick', 'transfer_missing', 'transfer_resolved', 'check_start', 'check_warn', 'check_locked', 'check_done', 'transfer_received', 'duty_start', 'duty_warn', 'duty_locked', 'duty_done', 'duty_unlocked', 'sale_celebrate', 'last_car', 'reserve_old', 'stock_aged', 'transfer_unconfirmed',
              'amana_long', 'bank_waiting', 'clockout_forgot', 'login_failed', 'price_reserved'];
     if ($by !== '' && !in_array($event, $noBy, true) && strpos($event, 'att_') !== 0) $body[] = ($ar ? '✍️ بواسطة ' : '✍️ by ') . $by;
     return [
@@ -1329,7 +1348,7 @@ function notify_deliver(PDO $pdo, int $logId, string $event, array $msg, array $
 
     // same kind, not seen yet, in the last 15 minutes → one grouped notification
     $group = [];
-    if (!in_array($event, ['message', 'test', 'transfer_incoming', 'must_remind', 'must_edited', 'must_locked', 'check_suspect', 'check_time_req', 'check_time_ans', 'check_case', 'check_pair', 'loc_ping', 'loc_result', 'weekly_card', 'login_new', 'check_plan', 'check_item', 'check_start', 'check_tick', 'check_warn', 'check_locked', 'check_done', 'transfer_missing', 'user_locked', 'lock_basma', 'lock_reason', 'lock_countdown', 'duty_unlocked'], true)) {
+    if (!in_array($event, ['message', 'test', 'sys_update', 'transfer_incoming', 'must_remind', 'must_edited', 'must_locked', 'check_suspect', 'check_time_req', 'check_time_ans', 'check_case', 'check_pair', 'loc_ping', 'loc_result', 'weekly_card', 'login_new', 'check_plan', 'check_item', 'check_start', 'check_tick', 'check_warn', 'check_locked', 'check_done', 'transfer_missing', 'user_locked', 'lock_basma', 'lock_reason', 'lock_countdown', 'duty_unlocked'], true)) {
         $in2 = implode(',', $withDev);
         $gs = $pdo->prepare("SELECT i.user_id, l.title FROM notify_inbox i JOIN notify_log l ON l.id = i.log_id
                              WHERE i.user_id IN ($in2) AND l.event = ? AND i.seen_at IS NULL AND l.created_at >= NOW() - INTERVAL 15 MINUTE
