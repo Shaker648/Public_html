@@ -71,11 +71,11 @@ $EXPECTED = /*EXPECTED*/[
     'other_option.js' => 'a49034c29d984b36705517dfeef04773',
     'edit_vehicle.php' => 'c5b033a2a802ffa99dd1e175899df69c',
     'add_vehicle.php' => 'd1718011bdbbedd2274bb50e92cf7e5b',
-    'lockdown.php' => 'e5925db8e34a36c9d8f428c8d2466f22',
+    'lockdown.php' => 'b31003a2c7f27b1b84305fd3ba2d7ded',
     'notify_smart.php' => '83e18ce663e8a7def2c92e8770390a21',
     'push_helpers.php' => '0703415c082101d1337f8983ac1e1642',
     'notify_act.php' => '6c45f6c33104981ced9f1f3f3996cc54',
-    'auth.php' => '9c9472dc12afa04a4dec05542eb27fb8',
+    'auth.php' => 'ae6ad838f48f9781f7bf0c7b2dada418',
     'permissions.php' => 'f6c137bf58fe4f53b0dace69a50c3e35',
     'permissions_admin.php' => '8f00c197b0159c9cc3f5542f2fbc4a78',
     'incoming_cars.php' => 'b67960b37ae61dd4dd86be6b49b8ac1b',
@@ -99,8 +99,8 @@ $EXPECTED = /*EXPECTED*/[
     'push_client.js' => 'c957bb62b5f9c54b2866224d99b3271f',
     'stock_check_extras.php' => '36efe402b621ea57dd42711fba447d0c',
     'yard3d.js' => 'f3a63395ef7b776a989fd8f9d433bba4',
-    'sys_update.php' => 'e9e4bb7137ba1652ab6235e0a0e0c9ea',
-    'sys_update_helpers.php' => 'bc86823df4e712e3c219f1243c58a0f6',
+    'sys_update.php' => '1f68d150ca5f7090534be3df7d12f363',
+    'sys_update_helpers.php' => 'a7d1230e14e017dd4e2fde2c468ef96d',
 ]/*/EXPECTED*/;
 
 $rows = [];

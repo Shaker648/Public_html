@@ -520,19 +520,20 @@ window.addEventListener('error', function (e) {
     <div id="suPanel" class="su-tab" hidden>
     <section class="nf-card">
         <h2>📲 <?= $ar ? 'تثبيت تحديث جديد' : 'Install a new update' ?></h2>
-        <p class="nf-note"><?= $ar ? 'على كل أجهزة من تختارهم يظهر «جاري تثبيت تحديث جديد» طوال المدة التي تحددها، ثم يفتح النظام وحده ويرون ما الجديد. من لا يستخدم النظام وقتها يُثبَّت عنده عندما يفتحه. من عنده جرد أو إيقاف أو رسالة إلزامية يُثبَّت عنده بعد انتهائها. لا يُغلق النظام عن أي أدمن.'
-                                   : 'On every device of the people you choose, «installing a new update» shows for the minutes you set; then the system opens by itself and they see what is new. Whoever is not using the system then gets it when they open it. Anyone in a stock check, a stop or a mandatory message gets it after that. It never closes for an admin.' ?></p>
+        <p class="nf-note"><?= $ar ? 'على كل أجهزة من تختارهم يظهر «جاري تثبيت تحديث جديد» طوال المدة التي تحددها، ثم يفتح النظام وحده ويرون ما الجديد. من لا يستخدم النظام وقتها يُثبَّت عنده عندما يفتحه. من عنده جرد أو إيقاف أو رسالة إلزامية يُثبَّت عنده بعد انتهائها. يمكنك اختيار الأدمن ونفسك أيضاً — يفتح النظام وحده عند انتهاء المدة.'
+                                   : 'On every device of the people you choose, «installing a new update» shows for the minutes you set; then the system opens by itself and they see what is new. Whoever is not using the system then gets it when they open it. Anyone in a stock check, a stop or a mandatory message gets it after that. You can choose admins and yourself too — it opens by itself when the minutes end.' ?></p>
         <label class="ld-l">👥 <?= $ar ? 'لمن؟' : 'For whom?' ?></label>
         <div class="su-grp">
             <button type="button" data-sug="*">👥 <?= $ar ? 'الكل' : 'Everyone' ?></button>
+            <button type="button" data-sug="admin">👑 <?= $ar ? 'الأدمن' : 'Admins' ?></button>
             <button type="button" data-sug="manager">🧑‍💼 <?= $ar ? 'المدراء' : 'Managers' ?></button>
             <button type="button" data-sug="sales">🛒 <?= $ar ? 'المبيعات' : 'Sales' ?></button>
             <button type="button" data-sug="none">✖ <?= $ar ? 'إلغاء التحديد' : 'Clear' ?></button>
         </div>
         <div class="ld-ppl" id="suPpl">
-            <?php foreach ($people as $p): if ($p['role'] === 'admin') continue; $pid = (int)$p['id']; $dn = $devN[$pid] ?? 0; ?>
+            <?php foreach ($people as $p): $pid = (int)$p['id']; $dn = $devN[$pid] ?? 0; ?>
             <button type="button" class="su-p" data-u="<?= $pid ?>" data-role="<?= htmlspecialchars($p['role']) ?>"><?= htmlspecialchars($p['username']) ?>
-                <small><?= $p['role'] === 'manager' ? ($ar ? '🧑‍💼 مدير · ' : '🧑‍💼 manager · ') : '' ?><?= $dn ? '📱 ' . ($ar ? ($dn === 1 ? 'جهاز واحد' : ($dn === 2 ? 'جهازان' : $dn . ' أجهزة')) : $dn . ' device' . ($dn > 1 ? 's' : '')) : ($ar ? '📱 لم يسجّل دخوله بعد' : '📱 not signed in yet') ?></small></button>
+                <small><?= $pid === (int)$_SESSION['user_id'] ? ($ar ? '⭐ أنت · ' : '⭐ you · ') : '' ?><?= $p['role'] === 'admin' ? ($ar ? '👑 أدمن · ' : '👑 admin · ') : ($p['role'] === 'manager' ? ($ar ? '🧑‍💼 مدير · ' : '🧑‍💼 manager · ') : '') ?><?= $dn ? '📱 ' . ($ar ? ($dn === 1 ? 'جهاز واحد' : ($dn === 2 ? 'جهازان' : $dn . ' أجهزة')) : $dn . ' device' . ($dn > 1 ? 's' : '')) : ($ar ? '📱 لم يسجّل دخوله بعد' : '📱 not signed in yet') ?></small></button>
             <?php endforeach; ?>
         </div>
         <label class="ld-l">🏷️ <?= $ar ? 'اسم التحديث (اختياري)' : 'The update\'s name (optional)' ?></label>
