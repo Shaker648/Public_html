@@ -165,7 +165,14 @@
                 if (/^must_read\.php$/.test(location.pathname.split('/').pop() || '')) return;
                 return fetch('must_read.php?json=1', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
                     .then(function (x) { return x.json(); })
-                    .then(function (x) { if (x && (x.must || x.error === 'must_read')) location.href = 'must_read.php?lang=' + LANG; });
+                    .then(function (x) {
+                        if (x && (x.must || x.error === 'must_read')) { location.href = 'must_read.php?lang=' + LANG; return; }
+                        // 📲 «تحديث النظام»: the install screen opens when the update starts
+                        if (/^sys_update\.php$/.test(location.pathname.split('/').pop() || '')) return;
+                        return fetch('sys_update.php?json=1', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+                            .then(function (y) { return y.json(); })
+                            .then(function (y) { if (y && (y.install || y.error === 'sys_update')) location.href = 'sys_update.php?lang=' + LANG; });
+                    });
             })
             .catch(function () {});
     }

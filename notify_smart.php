@@ -21,6 +21,7 @@
 require_once __DIR__ . '/push_helpers.php';
 require_once __DIR__ . '/chassis_gate.php';
 if (is_file(__DIR__ . '/check_auto.php')) require_once __DIR__ . '/check_auto.php';
+if (is_file(__DIR__ . '/sys_update_helpers.php')) require_once __DIR__ . '/sys_update_helpers.php';   // 📲 «تحديث النظام»
 if (is_file(__DIR__ . '/stock_check_extras.php')) require_once __DIR__ . '/stock_check_extras.php';   // location, speed, count questions, random photos, cases, double checks, more time   // checks the system proposes and the admin approves; spot checks   // cars are confirmed by typing the chassis: it is never sent to the receiving branch
 
 /* ════════════════════════ helpers ════════════════════════ */
@@ -934,6 +935,7 @@ function smart_run(PDO $pdo): array
         $done = array_merge($done, smart_check_scan($pdo));
         if (function_exists('check_auto_scan')) $done = array_merge($done, check_auto_scan($pdo));
         if (function_exists('loc_ping_scan')) $done = array_merge($done, loc_ping_scan($pdo));       // pings nobody answered
+        if (function_exists('sys_update_scan')) $done = array_merge($done, sys_update_scan($pdo));   // 📲 an update whose time came: «بدأ التثبيت»
         if (function_exists('weekly_cards')) $done = array_merge($done, weekly_cards($pdo));         // Saturday morning   // proposals for the admin (nothing is sent without approval)
         /* 🚚 receiving transferred cars: countdowns, warnings, locks (any time of day) */
         $done = array_merge($done, smart_duty_scan($pdo));

@@ -157,5 +157,26 @@ if ($currentUser['role'] !== 'admin') {
     }
 }
 
+// Step 5c: «تحديث النظام» — while this person's update installs, only the install screen (sys_update.php); once it
+// is installed, «تم التحديث» and what is new, once. A location request, a mandatory message, a stopped system and a
+// stock check in progress (above) come first: the update waits for them. Never an admin (they send it).
+if ($currentUser['role'] !== 'admin' && is_file(__DIR__ . '/sys_update_helpers.php')) {
+    $__page = basename($_SERVER['SCRIPT_NAME'] ?? '');
+    if (!in_array($__page, ['sys_update.php', 'logout.php', 'push_subscribe.php', 'loc_ping.php', 'must_read.php', 'transfer_lock.php', 'stock_check.php'], true)) {
+        require_once __DIR__ . '/sys_update_helpers.php';
+        $__up = sys_update_gate($pdo, (int)$currentUser['id']);
+        if ($__up !== '') {
+            $lang = ($_GET['lang'] ?? 'ar') === 'en' ? 'en' : 'ar';
+            $__html = stripos($_SERVER['HTTP_ACCEPT'] ?? '', 'text/html') !== false;
+            if ($__up === 'install' && !$__html) {   // background requests get a short answer while it installs
+                http_response_code(423);
+                header('Content-Type: application/json; charset=utf-8');
+                exit(json_encode(['ok' => false, 'error' => 'sys_update', 'go' => 'sys_update.php?lang=' . $lang]));
+            }
+            if ($__html) { header('Location: sys_update.php?lang=' . $lang); exit; }   // «تم التحديث» only stops a page being opened
+        }
+    }
+}
+
 // Step 6: the shared shell — one font, one style file, the bottom bar and search on every page
 if (is_file(__DIR__ . '/app_shell.php')) { require_once __DIR__ . '/app_shell.php'; app_shell_start(); }
