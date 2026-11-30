@@ -114,6 +114,7 @@ $NP = $lang === 'ar' ? [
 
   function render(s) {
     const b = $('npBody');
+    if (!b || !$('npH')) return;   // (the card is gone from the page: nothing to draw)
     if (s.needsHomeScreen) {
       $('npH').innerHTML = NP.ios_t;
       b.innerHTML = '<ol class="np-steps"><li><i>1</i><span>' + NP.ios_1 + '</span></li><li><i>2</i><span>' + NP.ios_2 + '</span></li><li><i>3</i><span>' + NP.ios_3 + '</span></li></ol>' +

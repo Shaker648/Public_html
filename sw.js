@@ -14,10 +14,28 @@ const OFFLINE = 'f1c-offline-v1';
 self.addEventListener('install', (event) => { self.skipWaiting(); event.waitUntil(caches.open(OFFLINE).then(c => c.add(new Request('offline.html', { cache: 'reload' }))).catch(() => {})); });
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
-// pages always come from the server (live data); only when the phone has no connection the saved "no connection" screen is shown instead of the browser's error
+// pages always come from the server (live data); only when the phone has no connection the saved "no connection" screen is shown instead of the browser's error.
+// A weak signal (3G, a lift, the edge of the Wi-Fi) drops one request now and then — going back to a page included:
+// an opened page is asked for again after a moment before that screen is shown. A sent form is never sent twice:
+// its screen says so instead (the person checks before sending it again).
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function offlinePage(sent) {
+  const r = await caches.match('offline.html', { cacheName: OFFLINE });
+  if (!r) return Response.error();
+  if (!sent) return r;
+  const html = (await r.text()).replace('<body>', '<body class="sent">');
+  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+}
 self.addEventListener('fetch', (event) => {
-  if (event.request.mode !== 'navigate') return;
-  event.respondWith(fetch(event.request).catch(async () => (await caches.match('offline.html', { cacheName: OFFLINE })) || Response.error()));
+  const req = event.request;
+  if (req.mode !== 'navigate') return;
+  if (req.method !== 'GET') { event.respondWith(fetch(req).catch(() => offlinePage(true))); return; }
+  event.respondWith((async () => {
+    try { return await fetch(req); } catch (e) {}
+    await wait(1500);
+    try { return await fetch(req); } catch (e) {}
+    return offlinePage(false);
+  })());
 });
 
 self.addEventListener('push', (event) => {

@@ -22,7 +22,9 @@ $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if(!$user)
 {
-    die("User Not Found");
+    // no such person (or the link lost its ?id=): back to the people's list, not a bare error page
+    header('Location: users.php?lang=' . ($lang === 'en' ? 'en' : 'ar'));
+    exit;
 }
 
 $t = [

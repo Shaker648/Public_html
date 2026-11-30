@@ -102,7 +102,7 @@ $col = fn($c) => push_color_label($pdo, (string)$c, $lang);
 .tr-bh h2{margin:0}
 .tr-you{font-size:11px;font-weight:900;color:#052e16;background:#4ade80;padding:3px 10px;border-radius:999px}
 .tr-bh form{margin-inline-start:auto}
-.tr-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px}
+.tr-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:10px}
 .tr-car{position:relative;display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:18px;background:linear-gradient(160deg,rgba(56,189,248,.08),rgba(255,255,255,.02));border:1px solid rgba(56,189,248,.25);overflow:hidden}
 .tr-car.late{border-color:rgba(245,158,11,.45);background:linear-gradient(160deg,rgba(245,158,11,.10),rgba(255,255,255,.02))}
 .tr-car .nm{font-size:16px;font-weight:900}

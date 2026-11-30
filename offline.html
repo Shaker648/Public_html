@@ -14,16 +14,38 @@ h1{font-size:24px;font-weight:900;margin-bottom:8px}
 p{color:#94a3b8;font-size:15px;font-weight:700;line-height:1.9}
 button{margin-top:22px;width:100%;height:54px;border:0;border-radius:16px;background:linear-gradient(135deg,#16a34a,#22c55e);color:#022c14;font:inherit;font-size:17px;font-weight:900;cursor:pointer}
 small{display:block;margin-top:14px;color:#64748b;font-size:12.5px;font-weight:700}
+.sent-only{display:none}
+body.sent .sent-only{display:block}
+body.sent .open-only{display:none}
+#try{color:#94a3b8}
 </style>
 </head>
 <body>
 <div class="box">
   <div class="ic">📡</div>
   <h1>لا يوجد اتصال بالإنترنت</h1>
-  <p>تعذّر فتح النظام لأن الهاتف غير متصل بالإنترنت.<br>تأكد من الواي فاي أو بيانات الهاتف ثم حاول مرة أخرى.</p>
-  <button type="button" onclick="location.reload()">🔄 إعادة المحاولة</button>
-  <small>تُفتح الصفحة تلقائياً عند عودة الاتصال</small>
+  <p class="open-only">تعذّر فتح الصفحة لأن الاتصال بالإنترنت ضعيف أو مقطوع.<br>تأكد من الواي فاي أو بيانات الهاتف.</p>
+  <p class="sent-only">انقطع الاتصال أثناء إرسال الطلب، فلم يصل الرد.<br>ارجع وتأكد مما تم قبل إرساله مرة أخرى.</p>
+  <button type="button" class="open-only" onclick="location.reload()">🔄 إعادة المحاولة</button>
+  <button type="button" class="sent-only" onclick="history.length > 1 ? history.back() : location.replace('dashboard.php')">↩ رجوع</button>
+  <small class="open-only" id="try">تُفتح الصفحة تلقائياً فور عودة الاتصال</small>
 </div>
-<script>window.addEventListener('online', function () { location.reload(); });</script>
+<script>
+(function () {
+  if (document.body.classList.contains('sent')) return;   // a form: never sent again by itself
+  var busy = false, n = 0, el = document.getElementById('try');
+  function again() { location.reload(); }
+  // the connection back: the page opens by itself (the phone's «online», or a small check every few seconds)
+  window.addEventListener('online', again);
+  function check() {
+    if (busy || document.hidden) return;
+    busy = true; n++;
+    fetch('offline.html?ping=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (r && r.ok) again(); }).catch(function () {}).then(function () { busy = false; });
+    if (el && n > 1) el.textContent = 'جاري المحاولة تلقائياً… (' + n + ')';
+  }
+  setInterval(check, 5000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
+})();
+</script>
 </body>
 </html>

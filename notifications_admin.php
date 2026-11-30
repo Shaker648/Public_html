@@ -441,8 +441,7 @@ $rate = ($today['d'] + $today['f']) > 0 ? round($today['d'] * 100 / ($today['d']
 .tx-d.over{border-color:rgba(239,68,68,.5)}.tx-d.over .cd{color:#f87171}
 .tx-l1{border-color:rgba(239,68,68,.4);background:rgba(239,68,68,.06)}
 .tx-l1.done{border-color:rgba(34,197,94,.45);background:rgba(34,197,94,.07)}
-@media (max-width:900px){.tx-grid,.tx-iss{display:flex;justify-content:space-between;gap:10px;margin-top:14px;padding:12px 14px;border-radius:14px;background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.55);color:#fecaca;font-weight:900;text-decoration:none}
-.tx-iss span{color:#fff}
+@media (max-width:900px){.tx-grid{grid-template-columns:1fr}
 .tx-live{grid-template-columns:1fr}}
 /* groups, person concerned */
 .na-tbl tr.na-grp td{background:none;border:0;padding:14px 4px 2px;font-size:13px;font-weight:900;color:#c4b5fd;text-align:start}

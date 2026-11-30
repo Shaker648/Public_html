@@ -6,16 +6,22 @@
  * joined to a square in the middle by a road. Every car in stock is a small car in its own colour, parked
  * in rows; the same signals as the flat map: a gold glow = reserved · a red glow = 60+ days in stock ·
  * a cyan glow = new (3 days or less) · on the road at the branch gate = on its way, not confirmed yet.
- * Each branch has a lit sign with its counts. Nothing about prices or people.
+ * Each branch has a lit sign with its counts. No prices; who did what is in the live notes only when the page sends it.
  *
  * Loaded by dashboard.php only when the map view is opened on a device that can run it; anything else
  * (or anyone who prefers it) keeps the flat map.
  *
  *   F1Yard.supported()                → can this device run it?
  *   F1Yard.create(el, opts)           → a yard drawn into el (a canvas is added)
- *        opts: { ar, onPick(id), onFail() }
- *     .set({ lots })                  lots: [{ key, label, ll: [lat, lng] | null, cars: [{ id, hex, title, res, old, isNew, road }] }]
- *     .match(ids | null)              the cars the search and filters leave: the others dim, and the camera fits them
+ *        opts: { ar, onPick(id), onLot(key), onFail() }
+ *     .set({ lots })                  lots: [{ key, label, ll: [lat, lng] | null, cars: [{ id, hex, title, name, res, old, isNew, road }] }]
+ *     .live(events)                   the day's events played over and over, in place (the camera is left alone),
+ *                                     each with a small note over the car: what, from → to, its chassis, by whom, when
+ *     .lot(key) · .pick(id)           fly to a branch · to one car (its ring and name on)
+ *     .idle(on)                       off the screen: the live events wait
+ *     .inset(px)                      a panel covers the left px of the yard: the view is centred in what is left
+ *     .numbers({ id: n } | null)      a branch's list is open: its number over each of its cars (the list shows the same)
+ *     .match(ids | null, stay)        the cars the search and filters leave: the others dim, and the camera fits them (unless stay)
  *     .focus(kind)                    'all' | 'res' | 'old' | 'road' | 'isNew' — only those cars lit, the camera fits them
  *     .view('angle' | 'top')          the overview, or straight down (no car hides another)
  *     .home()                         back to the whole yard
@@ -24,8 +30,11 @@
  *     .counts()                       { all, res, old, road, isNew }
  *     .pause(on)  .destroy()
  *
- * It only draws when something moves (a finger, the camera flying, a replay), so an open yard costs
- * nothing while you read it.
+ * Every car has a small name tag over it (with 🔒 ⏳ ✨ 🚚), shown as soon as the cars are big enough to tell
+ * apart and never on top of each other; a tag can be tapped like the car. With a branch's list open, every car of
+ * it wears its number from the list instead (small enough for all of them), and the chosen car its name too.
+ * It only draws when something moves (a finger, the camera flying, a replay, a live event), so an open yard
+ * costs little while you read it.
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -144,6 +153,9 @@ function create(el, opts = {}) {
     renderer.toneMappingExposure = 1.12;
     renderer.setClearColor(BG, 1);
     const cv = renderer.domElement; cv.className = 'yd-cv'; el.appendChild(cv);
+    // the names over the cars and the live notes ride over the canvas as page elements (crisp, any language)
+    const tagLayer = document.createElement('div'); tagLayer.className = 'yd-tags'; el.appendChild(tagLayer);
+    const evEl = document.createElement('div'); evEl.className = 'yd-ev'; el.appendChild(evEl);
     const font = (getComputedStyle(el).fontFamily || 'Tahoma, sans-serif');
 
     const scene = new THREE.Scene();
@@ -178,8 +190,8 @@ function create(el, opts = {}) {
     const paintLine = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, depthWrite: false });
 
     let world = null, lots = [], cars = [], paint = null, markers = {}, signs = [], worldBox = new THREE.Box3(), lotsByLabel = new Map();
-    let matchSet = null, focusKind = 'all', top = false, isFull = false, playing = false, gone = false;
-    let selRing = null, ghost = null, ghostPaint = null;
+    let matchSet = null, focusKind = 'all', top = false, isFull = false, playing = false, gone = false, numOf = null;
+    let selRing = null, ghost = null, ghostPaint = null, pulseRing = null, selIdx = -1, hoverIdx = -1, offscreen = false;
     const owned = [];   // geometries, materials and textures of the current yard, freed when it is drawn again
     const own = x => { owned.push(x); return x; };
 
@@ -191,7 +203,8 @@ function create(el, opts = {}) {
     function tween(ms, fn) { return new Promise(res => { tweens.add({ t0: performance.now(), ms: Math.max(1, ms), fn, res }); invalidate(); }); }
     function frame(now) {
         raf = 0;
-        for (const tw of [...tweens]) { const k = Math.min(1, (now - tw.t0) / tw.ms); tw.fn(k); if (k >= 1) { tweens.delete(tw); tw.res(); } }
+        // (a frame's time can be a hair before a tween started in it: never below 0)
+        for (const tw of [...tweens]) { const k = Math.min(1, Math.max(0, (now - tw.t0) / tw.ms)); tw.fn(k); if (k >= 1) { tweens.delete(tw); tw.res(); } }
         const moved = controls.enabled && !playing ? controls.update() : false;
         if (pulseKind && markers[pulseKind]) {
             const m = markers[pulseKind].mesh.material;
@@ -200,6 +213,7 @@ function create(el, opts = {}) {
         }
         placeSigns();
         renderer.render(scene, camera);
+        placeTags(); placeEv();
         const busy = tweens.size || moved || pulseKind;
         if (busy) {
             // a phone that cannot keep up draws fewer pixels (once)
@@ -208,6 +222,7 @@ function create(el, opts = {}) {
         } else lastT = 0;
     }
     controls.addEventListener('change', invalidate);
+    controls.addEventListener('start', () => { flyTok++; flyEnd = null; });   // a finger on the yard: the camera is the person's (a flight under way stops)
 
     /* every sign stands just beyond its branch, seen from where the camera is (straight down: above it on the screen) */
     const _up = new THREE.Vector3();
@@ -223,18 +238,112 @@ function create(el, opts = {}) {
         });
     }
 
+    /* ── a branch's list open: the number of each of its cars in the list, over the car (its name tag shows it too) ── */
+    function applyNums() {
+        cars.forEach((c, i) => {
+            const n = numOf ? numOf.get(c.id) || 0 : 0;
+            if (n && !c.badge) { const b = document.createElement('div'); b.className = 'yd-num' + (i === selIdx ? ' sel' : ''); b.dataset.i = i; b.style.borderColor = c.hex || '#64748b'; tagLayer.appendChild(b); c.badge = b; c.bOn = false; }
+            if (c.badge) { c.badge.textContent = n ? String(n) : ''; if (!n && c.bOn) { c.bOn = false; c.badge.style.display = 'none'; } }
+            const u = c.tag && c.tag.firstChild; if (u && u.textContent !== (n ? String(n) : '')) { u.textContent = n ? String(n) : ''; c.tw = 0; }
+        });
+        invalidate();
+    }
+    /* ── the name tags: nearest first, only when the cars are big enough to tell apart, never on top of each other ── */
+    const _tv = new THREE.Vector3(), _ea = new THREE.Vector3();
+    function placeTags() {
+        if (!cars.length) return;
+        const W = cv.clientWidth, H = cv.clientHeight, f = H / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)), placed = [], show = new Set();
+        const x0 = Math.min(insetPx, W * 0.7);   // a branch's list covers the left: no name under it
+        const order = [];
+        cars.forEach((c, i) => { if (isLit(i) || i === selIdx || i === hoverIdx) order.push(i); });
+        // with a branch's list open every car of it wears its number (the chosen one lit); only a car the mouse points at shows its name, over them
+        const badged = i => !!(numOf && numOf.get(cars[i].id)) && !(i === hoverIdx && i !== selIdx);
+        order.sort((a, b) => (numOf ? badged(b) - badged(a) : 0) || (b === selIdx || b === hoverIdx) - (a === selIdx || a === hoverIdx) || camera.position.distanceToSquared(cars[a].pos) - camera.position.distanceToSquared(cars[b].pos));
+        const hits = q => placed.some(p => q[0] < p[2] + 4 && q[2] > p[0] - 4 && q[1] < p[3] + 3 && q[3] > p[1] - 3), showN = new Set();
+        for (const i of order) {
+            const c = cars[i], must = i === selIdx || i === hoverIdx, n = numOf ? numOf.get(c.id) : 0;
+            if (numOf ? !must && !n : !must && 4.6 * f / camera.position.distanceTo(c.pos) < 24) continue;   // too small on the screen to name (a numbered car always wears its number)
+            const badge = badged(i);   // its number: a small round badge on its roof (as many as there are cars), never on top of another
+            _tv.copy(c.pos); _tv.y += badge ? 1.15 : 1.75; _tv.project(camera);
+            if (_tv.z > 1) continue;
+            const x = (_tv.x + 1) / 2 * W, y = (1 - _tv.y) / 2 * H;
+            if (x < x0 || x > W || y < 8 || y > H) continue;
+            if (badge) {
+                const r = [x - 9, y - 9, x + 9, y + 9];
+                if (!must && placed.some(p => r[0] < p[2] - 1 && r[2] > p[0] + 1 && r[1] < p[3] - 1 && r[3] > p[1] + 1)) continue;
+                placed.push(r); showN.add(i);
+                c.badge.style.transform = 'translate(' + Math.round(r[0]) + 'px,' + Math.round(r[1]) + 'px)';
+                continue;
+            }
+            if (!c.tw) { c.tag.style.display = 'block'; c.tw = c.tag.offsetWidth; c.th = c.tag.offsetHeight; c.tagOn = true; }
+            const l = Math.max(x0 + 3, Math.min(W - c.tw - 3, x - c.tw / 2));   // a car by the edge: its name kept whole on the screen
+            let r = [l, y - c.th - 6, l + c.tw, y - 6];
+            if (!must && hits(r)) { const up = c.th + 4; r = [r[0], r[1] - up, r[2], r[3] - up]; if (hits(r) || r[1] < 2) continue; }   // a second place, a little higher
+            placed.push(r); show.add(i);
+            c.tag.style.transform = 'translate(' + Math.round(r[0]) + 'px,' + Math.round(r[1]) + 'px)';
+        }
+        cars.forEach((c, i) => {
+            const on = show.has(i); if (c.tagOn !== on) { c.tagOn = on; c.tag.style.display = on ? 'block' : 'none'; }
+            if (c.badge) { const b = showN.has(i); if (c.bOn !== b) { c.bOn = b; c.badge.style.display = b ? 'block' : 'none'; } }
+        });
+        // a branch's sign under names fades, so the names read (it comes back when they go)
+        let again = false;
+        signs.forEach(sp => {
+            let o = 1;
+            if (placed.length) {
+                _tv.copy(sp.position).project(camera);
+                if (_tv.z <= 1) {
+                    const d = camera.position.distanceTo(sp.position), sx = (_tv.x + 1) / 2 * W, sy = (1 - _tv.y) / 2 * H, hw = sp.scale.x * f / d / 2.4, hh = sp.scale.y * f / d / 2.4;
+                    if (placed.some(r => r[0] < sx + hw && r[2] > sx - hw && r[1] < sy + hh && r[3] > sy - hh)) o = 0.28;
+                }
+            }
+            if (sp.material.opacity !== o) { sp.material.opacity = o; again = true; }
+        });
+        if (again) invalidate();
+    }
+    /* ── the live note over the car an event is about ── */
+    let evAnchor = null, evW = 0, evH = 0;
+    function showEv(html, kind, anchor) { evEl.innerHTML = html; evEl.className = 'yd-ev on k-' + kind; evAnchor = anchor; evW = 0; invalidate(); }
+    function hideEv() { evEl.classList.remove('on'); evAnchor = null; }
+    function placeEv() {
+        if (!evAnchor) return;
+        const W = cv.clientWidth, H = cv.clientHeight;
+        if (!evW) { evW = evEl.offsetWidth; evH = evEl.offsetHeight; }
+        _ea.copy(evAnchor()).project(camera);
+        let x = (_ea.x + 1) / 2 * W, y = (1 - _ea.y) / 2 * H - evH - 14;
+        if (_ea.z > 1) { x = W / 2; y = 10; }
+        x = Math.max(Math.min(insetPx, W * 0.7) + 6, Math.min(W - evW - 6, x - evW / 2)); y = Math.max(6, Math.min(H - evH - 6, y));
+        evEl.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)';
+    }
+
+    let insetPx = 0, fitAspect = 1, sizeKey = '';
     function resize() {
         const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return;
-        renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); invalidate();
+        const key = w + 'x' + h + '@' + renderer.getPixelRatio(), grew = key !== sizeKey;
+        if (grew) { sizeKey = key; renderer.setSize(w, h, false); }   // (a new size empties the picture)
+        const ins = Math.min(insetPx, w * 0.7);
+        camera.aspect = (w + ins) / h;   // with a panel over the left, the view's middle moves to the middle of what is left
+        if (ins) camera.setViewOffset(w + ins, h, 0, 0, w, h); else camera.clearViewOffset();
+        fitAspect = Math.max(0.25, (w - ins) / h);
+        camera.updateProjectionMatrix();
+        evEl.style.maxWidth = ins ? Math.max(150, w - ins - 12) + 'px' : ''; evW = 0;
+        if (grew && world && !paused && !gone && !lost) { renderer.render(scene, camera); placeTags(); placeEv(); }   // drawn again at once: no black blink
+        invalidate();
     }
     const ro = new ResizeObserver(resize); ro.observe(el);
 
     /* ── the camera: fly, fit a box, the two views ── */
+    let flyTok = 0, flyEnd = null;   // the flight under way: a new one takes over from where the camera is; the same one asked again goes on
     function fly(pos, target, ms = 850) {
         if (reduced()) ms = 0;
+        if (ms && flyEnd && flyEnd.pos.distanceToSquared(pos) < 0.01 && flyEnd.target.distanceToSquared(target) < 0.01) return flyEnd.p;
+        const tok = ++flyTok; flyEnd = null;
         if (!ms) { camera.position.copy(pos); controls.target.copy(target); controls.update(); invalidate(); return Promise.resolve(); }
         const p0 = camera.position.clone(), t0 = controls.target.clone();
-        return tween(ms, k => { const e = ease(k); camera.position.lerpVectors(p0, pos, e); controls.target.lerpVectors(t0, target, e); camera.lookAt(controls.target); });
+        const p = tween(ms, k => { if (tok !== flyTok) return; const e = ease(k); camera.position.lerpVectors(p0, pos, e); controls.target.lerpVectors(t0, target, e); camera.lookAt(controls.target); })
+            .then(() => { if (tok === flyTok) flyEnd = null; });
+        flyEnd = { pos: pos.clone(), target: target.clone(), p };
+        return p;
     }
     /* how far the camera must be to see the whole box from this direction: its width across the screen, its depth up it */
     function fitDist(box, polar, az) {
@@ -246,13 +355,13 @@ function create(el, opts = {}) {
             hw = Math.max(hw, Math.abs(dx * rx + dz * rz)); hd = Math.max(hd, Math.abs(dx * fx + dz * fz));
         }
         const t = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), p = Math.max(polar, 0.001);
-        return { c, dist: Math.max(16, Math.max((hw + 4) / (t * camera.aspect), (hd * Math.cos(p) + 7) / t) * 1.15) };
+        return { c, dist: Math.max(16, Math.max((hw + 4) / (t * fitAspect), (hd * Math.cos(p) + 7) / t) * 1.15) };
     }
-    function fit(box, polar, ms, az) {
+    function fit(box, polar, ms, az, near = 1) {
         if (az == null) az = controls.getAzimuthalAngle();
-        const f = fitDist(box, polar, az);
-        controls.maxDistance = Math.max(controls.maxDistance, f.dist * 1.8);
-        return fly(new THREE.Vector3().setFromSphericalCoords(f.dist, Math.max(polar, 0.001), az).add(f.c), f.c, ms);
+        const f = fitDist(box, polar, az), d = Math.max(16, f.dist * near);
+        controls.maxDistance = Math.max(controls.maxDistance, d * 1.8);
+        return fly(new THREE.Vector3().setFromSphericalCoords(d, Math.max(polar, 0.001), az).add(f.c), f.c, ms);
     }
     /* the whole yard: north up — or turned a quarter when that shows it bigger (a yard wider than deep, on a phone held upright) */
     function bestAz(box, polar) { return fitDist(box, polar, Math.PI / 2).dist < fitDist(box, polar, 0).dist * 0.85 ? Math.PI / 2 : 0; }
@@ -270,7 +379,8 @@ function create(el, opts = {}) {
     function clear() {
         if (world) scene.remove(world);
         owned.splice(0).forEach(x => x.dispose && x.dispose());
-        world = null; lots = []; cars = []; paint = null; markers = {}; signs = []; lotsByLabel = new Map(); selRing = null; ghost = null;
+        world = null; lots = []; cars = []; paint = null; markers = {}; signs = []; lotsByLabel = new Map(); selRing = null; ghost = null; pulseRing = null;
+        tagLayer.textContent = ''; hideEv(); selIdx = -1; hoverIdx = -1;
     }
     function set(data) {
         clear();
@@ -412,6 +522,20 @@ function create(el, opts = {}) {
                 markers[f] = { mesh, idx, color };
             });
         }
+        // a name tag over every car (shown by placeTags)
+        const icon = c => c.res ? '🔒 ' : c.road ? '🚚 ' : c.old ? '⏳ ' : c.isNew ? '✨ ' : '';
+        cars.forEach((c, i) => {
+            const t = document.createElement('div');
+            t.className = 'yd-tag' + (c.res ? ' res' : c.road ? ' road' : c.old ? ' old' : c.isNew ? ' new' : '');
+            t.dataset.i = i;
+            const dot = document.createElement('i'); dot.style.background = c.hex || '#64748b';
+            t.append(document.createElement('u'), dot, document.createTextNode(icon(c) + (c.name || c.title || '')));
+            tagLayer.appendChild(t); c.tag = t; c.tw = 0; c.tagOn = false;
+        });
+        applyNums();
+        // the live «reserved»: a ring that swells over the car
+        pulseRing = new THREE.Mesh(own(new THREE.RingGeometry(2.4, 3.2, 48)), own(new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
+        pulseRing.rotation.x = -Math.PI / 2; pulseRing.visible = false; world.add(pulseRing);
         // the car tapped: a white ring
         selRing = new THREE.Mesh(own(new THREE.RingGeometry(2.55, 2.9, 48)), own(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
         selRing.rotation.x = -Math.PI / 2; selRing.scale.set(1, 1.5, 1); selRing.visible = false; world.add(selRing);
@@ -440,6 +564,10 @@ function create(el, opts = {}) {
     }
     function select(i) {
         if (!selRing) return;
+        const mark = (k, on) => { const c = cars[k]; if (!c) return; if (c.tag) c.tag.classList.toggle('sel', on); if (c.badge) c.badge.classList.toggle('sel', on); };
+        if (selIdx >= 0) mark(selIdx, false);
+        selIdx = i;
+        if (i >= 0) mark(i, true);
         if (i < 0) { selRing.visible = false; invalidate(); return; }
         const c = cars[i]; selRing.position.set(c.pos.x, c.pos.y + 0.05, c.pos.z); selRing.rotation.z = c.rot; selRing.visible = true; invalidate();
     }
@@ -462,7 +590,7 @@ function create(el, opts = {}) {
         const u = lastUp; lastUp = null;
         if (!u || u.far > 8 || u.dt > 650 || playing) return;   // a drag that turned the yard is not a tap
         const h = hitAt(e.clientX, e.clientY);
-        if (h && h.object.isSprite) { const L = h.object.userData.lot; select(-1); fit(L.box, top ? POLAR_TOP : POLAR_ANGLE); return; }
+        if (h && h.object.isSprite) { const L = h.object.userData.lot; select(-1); if (opts.onLot) opts.onLot(L.key); else fit(L.box, top ? POLAR_TOP : POLAR_ANGLE, 850, null, 0.84); return; }   // (the page opens that branch: its list, its filter, the flight)
         if (u.touch && carsNear(e.clientX, e.clientY, 18).length >= 2) {   // several cars under one finger: closer first — the next tap picks the right one
             const b = new THREE.Box3(); carsNear(e.clientX, e.clientY, 70).forEach(i => b.expandByPoint(cars[i].pos));
             select(-1); fit(b.expandByScalar(3), top ? POLAR_TOP : POLAR_ANGLE); return;
@@ -486,12 +614,20 @@ function create(el, opts = {}) {
     el.addEventListener('pointercancel', () => { down = null; }, true);
     // on the page a wheel scrolls it; Ctrl + wheel (or the full screen yard) zooms
     el.addEventListener('wheel', e => { if (e.target === cv && !isFull && !e.ctrlKey) e.stopPropagation(); }, { capture: true });
-    // the pointer over a car or a sign (mouse), looked at a few times a second
+    // the pointer over a car or a sign (mouse), looked at a few times a second: the car's name shows
     let hoverAt = 0;
     cv.addEventListener('pointermove', e => {
         if (e.pointerType !== 'mouse' || down) return;
         const now = performance.now(); if (now - hoverAt < 110) return; hoverAt = now;
         const h = hitAt(e.clientX, e.clientY); cv.style.cursor = h ? 'pointer' : 'grab';
+        const hi = h && h.object === paint && h.instanceId != null ? h.instanceId : -1;
+        if (hi !== hoverIdx) { hoverIdx = hi; invalidate(); }
+    });
+    cv.addEventListener('pointerleave', () => { if (hoverIdx >= 0) { hoverIdx = -1; invalidate(); } });
+    tagLayer.addEventListener('click', e => {
+        const t = e.target.closest('.yd-tag,.yd-num'); if (!t || playing) return;
+        const i = +t.dataset.i; if (!cars[i]) return;
+        select(i); if (opts.onPick) opts.onPick(cars[i].id);
     });
     cv.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; if (raf) { cancelAnimationFrame(raf); raf = 0; } if (opts.onFail) opts.onFail('lost'); });
 
@@ -499,52 +635,97 @@ function create(el, opts = {}) {
     full(false);
 
     /* ── «ما تحرّك اليوم»: each event driven in the yard, the camera following ── */
-    function drive(points, hex, ms, appear, vanish) {
+    function drive(points, hex, ms, appear, vanish, follow = true) {
         if (!ghost) return Promise.resolve();
         const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
         ghostPaint.color.set(hex || '#94a3b8'); ghost.visible = true;
         const az = controls.getAzimuthalAngle(), off = new THREE.Vector3().setFromSphericalCoords(reduced() ? 90 : 52, POLAR_ANGLE, az);
         const p = curve.getPointAt(0);
         ghost.position.copy(p); ghost.scale.setScalar(appear ? 0.35 : 1);
-        return fly(p.clone().add(off), p, 450).then(() => tween(ms, k => {
+        return (follow ? fly(p.clone().add(off), p, 450) : Promise.resolve()).then(() => tween(ms, k => {
             const e = ease(k), pt = curve.getPointAt(e), tg = curve.getTangentAt(Math.min(0.999, Math.max(0.001, e)));
             ghost.position.copy(pt); ghost.rotation.y = Math.atan2(tg.x, tg.z);
             const s = appear && k < 0.12 ? 0.35 + k / 0.12 * 0.65 : vanish && k > 0.86 ? Math.max(0.05, 1 - (k - 0.86) / 0.14) : 1;
             ghost.scale.setScalar(s);
-            controls.target.lerp(pt, 0.12); camera.position.copy(controls.target).add(off); camera.lookAt(controls.target);
+            if (follow) { controls.target.lerp(pt, 0.12); camera.position.copy(controls.target).add(off); camera.lookAt(controls.target); }
         })).then(() => { ghost.visible = false; ghost.scale.setScalar(1); });
     }
-    function flash(L, hex, ms) {
+    /* the live events: each one played where it happened, a note over it; the camera is the person's */
+    const T = AR ? { move: 'نُقلت', add: 'أُضيفت', sold: 'بيعت', res: 'حُجزت', unres: 'أُلغي حجزها', by: '👤 ', ch: 'الشاسيه ' } : { move: 'Moved', add: 'Added', sold: 'Sold', res: 'Reserved', unres: 'Unreserved', by: '👤 ', ch: 'Chassis ' };
+    const ICON = { move: '🚚', add: '➕', sold: '💰', res: '🔒', unres: '🔓' };
+    const escH = t => String(t == null ? '' : t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    function evHtml(e) {
+        const where = e.k === 'move' ? escH(e.from) + ' ← ' + escH(e.to) : '📍 ' + escH(e.to);
+        return '<b>' + ICON[e.k] + ' ' + T[e.k] + ' · <bdi>' + escH(e.car) + '</bdi></b><span>' + where + '</span>' + (e.ch ? '<small class="ch">' + T.ch + '<bdi>' + escH(e.ch) + '</bdi></small>' : '') + '<small>' + (e.by ? T.by + '<bdi>' + escH(e.by) + '</bdi> · ' : '') + '🕐 ' + escH(e.at) + '</small>';
+    }
+    function flashLot(L, hex, ms) {
         L.flash.material.color.set(hex);
-        const az = controls.getAzimuthalAngle(), c = L.box.getCenter(new THREE.Vector3()); c.y = 0;
-        return fly(new THREE.Vector3().setFromSphericalCoords(Math.max(40, L.W + L.D), POLAR_ANGLE, az).add(c), c, reduced() ? 0 : 600)
-            .then(() => tween(ms, k => { L.flash.material.opacity = Math.sin(k * Math.PI) * 0.9; L.edgeMat.color.set(k < 0.85 ? hex : '#38bdf8'); }))
+        return tween(ms, k => { L.flash.material.opacity = Math.sin(k * Math.PI) * 0.9; L.edgeMat.color.set(k < 0.85 ? hex : '#38bdf8'); })
             .then(() => { L.flash.material.opacity = 0; L.edgeMat.color.set('#38bdf8'); invalidate(); });
+    }
+    function pulseCar(c, hex, ms) {
+        if (!pulseRing || !c) return tween(ms, () => {});
+        pulseRing.material.color.set(hex); pulseRing.position.set(c.pos.x, c.pos.y + 0.06, c.pos.z); pulseRing.visible = true;
+        return tween(ms, k => { const w = Math.sin(k * Math.PI * 3) * 0.5 + 0.5; pulseRing.scale.setScalar(0.85 + w * 0.5); pulseRing.material.opacity = (1 - k * 0.6) * (0.5 + w * 0.5); })
+            .then(() => { pulseRing.visible = false; invalidate(); });
+    }
+    let liveBusy = false;
+    const _ga = new THREE.Vector3();
+    async function playEvent(e, follow, pace = 1) {   // pace: shorter in the replay (it shows many in a row)
+        const to = lotsByLabel.get(String(e.to)), from = e.from ? lotsByLabel.get(String(e.from)) : null, mid = new THREE.Vector3(0, 0.02, 0);
+        const slow = (reduced() ? 0.3 : 1) * pace, onGhost = () => _ga.copy(ghost.position).setY(3.2);
+        if (e.k === 'move' && from && to) { showEv(evHtml(e), 'move', onGhost); await drive([from.inside, from.gate, from.edge, mid, to.edge, to.gate, to.inside], e.hex, 3800 * slow, false, false, follow); }
+        else if (e.k === 'add' && to) { showEv(evHtml(e), 'add', onGhost); await drive([mid, to.edge, to.gate, to.inside], e.hex, 2700 * slow, true, false, follow); }
+        else if (e.k === 'sold' && to) { showEv(evHtml(e), 'sold', onGhost); await drive([to.inside, to.gate, to.edge, mid], e.hex, 2700 * slow, false, true, follow); }
+        else if ((e.k === 'res' || e.k === 'unres') && to) {
+            const c = e.id ? cars.find(x => x.id === +e.id) : null, hex = e.k === 'res' ? '#fbbf24' : '#94a3b8';
+            showEv(evHtml(e), e.k, () => c ? _ga.copy(c.pos).setY(2.6) : _ga.copy(to.g.position).setY(3));
+            if (follow) { const cc = (c ? c.pos : to.g.position).clone(); cc.y = 0; const az = controls.getAzimuthalAngle(); await fly(new THREE.Vector3().setFromSphericalCoords(Math.max(40, to.W + to.D), POLAR_ANGLE, az).add(cc), cc, reduced() ? 0 : 600); }
+            await (c ? pulseCar(c, hex, 2800 * slow) : flashLot(to, hex, 2400 * slow));
+        } else return false;
+        await tween(follow ? 250 : 650, () => {});   // the note stays a moment
+        hideEv();
+        return true;
+    }
+    let liveEvents = [], liveOn = false, liveIdx = 0, liveTimer = 0;
+    function liveNext(ms) { clearTimeout(liveTimer); liveTimer = setTimeout(liveStep, ms); }
+    async function liveStep() {
+        if (gone || !liveOn) return;
+        if (!liveEvents.length || !world || paused || offscreen || playing || lost || document.hidden) { liveNext(1600); return; }
+        if (liveIdx >= liveEvents.length) { liveIdx = 0; liveNext(3000); return; }   // a breath, then the day plays again
+        const e = liveEvents[liveIdx++];
+        liveBusy = true;
+        let ran = false; try { ran = await playEvent(e, false); } catch (x) { hideEv(); }
+        liveBusy = false;
+        liveNext(ran ? 1100 : 30);
+    }
+    function live(events) {
+        liveEvents = Array.isArray(events) ? events.filter(e => e && ICON[e.k]) : [];
+        if (liveIdx > liveEvents.length) liveIdx = 0;
+        if (!liveOn) { liveOn = true; liveNext(1200); }
     }
     async function replay(events, onStep) {
         if (playing || !world) return;
+        while (liveBusy) await tween(120, () => {});   // the live event on screen finishes first
         playing = true; controls.enabled = false; select(-1);
-        const slow = reduced() ? 0.3 : 1, home = { p: camera.position.clone(), t: controls.target.clone() }, mid = new THREE.Vector3(0, 0.02, 0);
+        // the more there are, the quicker each one goes (a dozen in about half a minute)
+        const slow = reduced() ? 0.3 : 1, pace = 0.68 * Math.max(0.62, Math.min(1, 8 / Math.max(1, events.length))), home = { p: camera.position.clone(), t: controls.target.clone() };
         try {
             for (let i = 0; i < events.length && playing; i++) {
-                const e = events[i], to = lotsByLabel.get(String(e.to)), from = e.from ? lotsByLabel.get(String(e.from)) : null;
+                const e = events[i];
                 if (onStep) onStep(i, e);
-                if (e.k === 'move' && from && to) await drive([from.inside, from.gate, from.edge, mid, to.edge, to.gate, to.inside], e.hex, 2600 * slow, false, false);
-                else if (e.k === 'add' && to) await drive([mid, to.edge, to.gate, to.inside], e.hex, 1900 * slow, true, false);
-                else if (e.k === 'sold' && to) await drive([to.inside, to.gate, to.edge, mid], e.hex, 1900 * slow, false, true);
-                else if ((e.k === 'res' || e.k === 'unres') && to) await flash(to, e.k === 'res' ? '#fbbf24' : '#94a3b8', 1300 * slow);
-                else await tween(800 * slow, () => {});
-                await tween(180 * slow, () => {});
+                if (!(await playEvent(e, true, pace))) await tween(800 * slow, () => {});
+                if (playing) await tween(180 * slow, () => {});
             }
         } finally {
-            playing = false; if (ghost) ghost.visible = false; controls.enabled = true;
+            playing = false; if (ghost) ghost.visible = false; hideEv(); controls.enabled = true;
             await fly(home.p, home.t, 900);
         }
     }
 
     const api = {
         set,
-        match(ids) { matchSet = ids ? new Set(ids.map(Number)) : null; if (matchSet && matchSet.size >= cars.length) matchSet = null; select(-1); recolor(); return refit(); },
+        match(ids, stay) { matchSet = ids ? new Set(ids.map(Number)) : null; if (matchSet && matchSet.size >= cars.length) matchSet = null; select(-1); recolor(); return stay ? Promise.resolve() : refit(); },   // stay: the camera keeps its place
         focus(kind) {
             focusKind = FLAGS.includes(kind) ? kind : 'all'; select(-1); recolor();
             if (focusKind !== 'all' && markers[focusKind] && !reduced()) { pulseKind = focusKind; pulseUntil = performance.now() + 2600; }
@@ -554,12 +735,22 @@ function create(el, opts = {}) {
         home() { matchSet = null; focusKind = 'all'; select(-1); recolor(); return fit(worldBox, top ? POLAR_TOP : POLAR_ANGLE, 850, bestAz(worldBox, top ? POLAR_TOP : POLAR_ANGLE)); },
         full,
         replay,
-        stop() { playing = false; },
+        stop() { if (!playing) return; playing = false; tweens.forEach(tw => { tw.t0 = -1e9; }); invalidate(); },   // the replay ends now: what is moving gets where it was going
+        live,
+        idle(on) { offscreen = !!on; },
+        inset(px) { insetPx = Math.max(0, px | 0); resize(); },
+        numbers(map) { numOf = map ? new Map(Object.keys(map).map(k => [+k, +map[k] || 0])) : null; applyNums(); },
+        lot(key) { const L = lots.find(l => String(l.key) === String(key)); if (!L || !L.box) return Promise.resolve(); select(-1); return fit(L.box, top ? POLAR_TOP : POLAR_ANGLE, 850, null, 0.84); },   // a branch: a little closer, its cars big enough to name
+        pick(id) {
+            const i = cars.findIndex(c => c.id === +id); if (i < 0) return Promise.resolve();
+            select(i); const b = new THREE.Box3().setFromCenterAndSize(cars[i].pos.clone(), new THREE.Vector3(9, 0, 13));
+            return fit(b, top ? POLAR_TOP : POLAR_ANGLE);
+        },
         _at(id) { const c = cars.find(x => x.id === +id); if (!c) return null; const v = c.pos.clone().setY(0.8).project(camera), r = cv.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; },
         counts() { const k = { all: cars.length }; FLAGS.forEach(f => { k[f] = cars.filter(c => c[f]).length; }); return k; },
         pause(on) { paused = !!on; if (paused && raf) { cancelAnimationFrame(raf); raf = 0; } if (!paused) invalidate(); },
         destroy() {
-            gone = true; playing = false; if (raf) cancelAnimationFrame(raf); ro.disconnect(); clear();
+            gone = true; playing = false; liveOn = false; clearTimeout(liveTimer); if (raf) cancelAnimationFrame(raf); ro.disconnect(); clear(); tagLayer.remove(); evEl.remove();
             [geos.paint, geos.dark, geos.lights, shadowGeo, markGeo, paintMat, darkMat, lightMat, shadowMat, shadowTex, glowTex, asphalt, roadMat, paintLine].forEach(x => x.dispose());
             if (scene.environment) scene.environment.dispose(); pmrem.dispose(); controls.dispose(); renderer.dispose(); cv.remove();
         },

@@ -358,6 +358,16 @@ tbody tr:hover { background: rgba(34,197,94,.04); }
 </div>
 
 <script>
+if (!window.Chart) {   // the chart library did not load (a weak connection): a short note where each chart goes — and no error
+    window.Chart = function () {}; window.Chart.defaults = { font: {}, plugins: {} };
+    document.querySelectorAll('canvas[id$="Chart"]').forEach(function (c) {
+        c.style.display = 'none';
+        var n = document.createElement('div');
+        n.style.cssText = 'padding:26px 10px;text-align:center;color:#94a3b8;font-size:13px;font-weight:700';
+        n.textContent = <?= json_encode($lang === 'ar' ? '📶 تعذّر تحميل الرسم البياني — أعد فتح الصفحة عند تحسّن الاتصال' : '📶 The chart could not load — reopen the page when the connection is better') ?>;
+        c.parentNode.insertBefore(n, c);
+    });
+}
 const green='#22c55e', purple='#9333ea', grid='rgba(255,255,255,.06)', tick='#94a3b8';
 
 // Monthly trend line
