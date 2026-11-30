@@ -1494,7 +1494,7 @@ body.inv3d #cbChips { display:none !important; }
 @keyframes ydSide { from { opacity:0; transform:translateX(-14px); } }
 .yd-side header { display:flex; align-items:center; gap:8px; padding:10px 10px 8px; border-bottom:1px solid rgba(255,255,255,.07); }
 .yd-side header span { flex:1; min-width:0; }
-.yd-side header b { display:block; font-size:14px; font-weight:900; color:#f8fafc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.yd-side header b { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; font-size:14px; font-weight:900; line-height:1.35; color:#f8fafc; overflow:hidden; overflow-wrap:anywhere; }
 .yd-side header small { display:block; font-size:11px; font-weight:700; color:#94a3b8; }
 .yd-side header button { flex:none; width:34px; height:34px; border-radius:10px; border:0; background:rgba(255,255,255,.08); color:#e2e8f0; font-size:14px; cursor:pointer; }
 .yd-list { flex:1; min-height:0; overflow:auto; padding:6px; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
@@ -1503,6 +1503,8 @@ body.inv3d #cbChips { display:none !important; }
 .yd-row.on i { background:#0284c7; border-color:#fff !important; }
 .yd-row i { flex:none; width:24px; height:24px; box-sizing:border-box; border-radius:50%; border:2.5px solid #64748b; background:#0b1222; box-shadow:0 0 0 1px rgba(255,255,255,.22); color:#fff; font-style:normal; font-size:11px; font-weight:900; line-height:19px; text-align:center; }
 .yd-num { position:absolute; left:0; top:0; display:none; width:18px; height:18px; box-sizing:border-box; border-radius:50%; border:2.5px solid #64748b; background:#0b1222; color:#fff; font-size:10px; font-weight:900; line-height:13px; text-align:center; pointer-events:auto; cursor:pointer; box-shadow:0 0 0 1px rgba(255,255,255,.3), 0 3px 10px rgba(0,0,0,.5); will-change:transform; -webkit-tap-highlight-color:transparent; }
+.yd-tags.sm .yd-num { width:14px; height:14px; border-width:2px; font-size:8.5px; line-height:10px; }   /* the cars small on the screen: smaller numbers, all of them in sight */
+.yd-ev.mini { padding:6px 10px; } .yd-ev.mini span, .yd-ev.mini small { display:none; } .yd-ev.mini b { font-size:11.5px; }   /* little room beside a branch's list: one line */
 .yd-num.sel { z-index:3; background:#0284c7; border-color:#fff !important; box-shadow:0 0 0 3px rgba(56,189,248,.45), 0 3px 12px rgba(0,0,0,.55); }
 .yd-tag u { display:inline-block; min-width:15px; height:15px; margin-inline-end:4px; padding:0 3px; box-sizing:border-box; border-radius:8px; background:#fff; color:#0b1222; font-size:10px; font-weight:900; line-height:15px; text-align:center; text-decoration:none; vertical-align:1px; }
 .yd-tag u:empty { display:none; }
@@ -1512,7 +1514,7 @@ body.inv3d #cbChips { display:none !important; }
 .yd-row small { display:block; margin-top:1px; font-size:10.5px; font-weight:700; line-height:1.45; color:#94a3b8; }   /* (whole: cut short, «منذ 35 يوماً» could read «منذ 5») */
 .yd-row em { flex:none; font-style:normal; font-size:13px; }
 .yd-row small.ch { color:#94a3b8; }
-.yd-row small.ch bdi { font-family:Inter,ui-monospace,monospace; color:#a3e635; font-weight:800; letter-spacing:.2px; white-space:nowrap; }   /* a chassis is never cut in two */
+.yd-row small.ch bdi { font-family:Inter,ui-monospace,monospace; color:#a3e635; font-weight:800; letter-spacing:.2px; overflow-wrap:anywhere; }   /* whole on its line; a very narrow phone wraps it rather than cut it off */
 .yd-row small.nt { margin-top:3px; padding:3px 6px; border-radius:7px; background:rgba(251,191,36,.09); color:#fde68a; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
 .yd-ev small.ch bdi { font-family:Inter,ui-monospace,monospace; color:#a3e635; font-weight:800; letter-spacing:.3px; white-space:nowrap; }
 .yd-list .none { padding:18px 8px; text-align:center; color:#94a3b8; font-size:12.5px; font-weight:700; }
@@ -2347,9 +2349,6 @@ window.addEventListener('submit', function (e) {
                 <span class="mi-icon">🔠</span><?= $lang === 'ar' ? 'حجم الخط' : 'Text size' ?>: <b><?= $lang === 'ar' ? 'عادي' : 'Normal' ?></b>
             </a>
             <?php if ($isAdmin): ?>
-            <a href="#" class="more-item" id="moreInv3d" data-on="<?= $inv3dOnly ? '1' : '0' ?>">
-                <span class="mi-icon">🧊</span><?= $lang === 'ar' ? 'المخزون ثلاثي الأبعاد فقط (للجميع)' : '3D stock only (everyone)' ?>: <b><?= $inv3dOnly ? ($lang === 'ar' ? 'تشغيل' : 'On') : ($lang === 'ar' ? 'إيقاف' : 'Off') ?></b>
-            </a>
             <a href="devices.php?lang=<?= $lang ?>" class="more-item">
                 <span class="mi-icon">🔐</span><?= $lang === 'ar' ? 'الأجهزة' : 'Devices' ?>
             </a>
@@ -2364,24 +2363,7 @@ window.addEventListener('submit', function (e) {
     </div>
 </div>
 
-<?php if ($isAdmin): ?>
-<script>
-/* 🧊 «المخزون ثلاثي الأبعاد فقط» — the admin's switch, for everyone (inv_view.php) */
-(function () {
-    var b = document.getElementById('moreInv3d'); if (!b) return;
-    var AR = <?= json_encode($lang === 'ar') ?>, CSRF = <?= json_encode($csrfToken) ?>;
-    b.addEventListener('click', async function (e) {
-        e.preventDefault();
-        var on = b.dataset.on === '1';
-        if (!confirm(on ? (AR ? 'إظهار الكروت والقوائم مرة أخرى للجميع؟' : 'Show the cards and lists again for everyone?')
-                        : (AR ? 'عرض المخزون ثلاثي الأبعاد فقط للجميع؟\nكل أزرار الكارت (بيع، حجز، نقل، تعديل…) تظهر عند الضغط على السيارة.' : 'Show the stock only in 3D for everyone?\nEvery card button (sell, reserve, transfer, edit…) shows when a car is tapped.'))) return;
-        var r = null;
-        try { r = await (await fetch('inv_view.php', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ csrf: CSRF, on: !on }) })).json(); } catch (x) {}
-        if (r && r.ok) location.reload(); else alert(AR ? 'تعذّر الحفظ — حدّث الصفحة وحاول مرة أخرى' : 'Could not save — refresh and try again');
-    });
-})();
-</script>
-<?php endif; ?>
+<?php /* 🧊 «المخزون ثلاثي الأبعاد فقط» — the admin's switch lives at the bottom of the stop-system page (lockdown.php), folded like the update */ ?>
 <button class="scroll-top" id="scrollTop" aria-label="Scroll to top"
         onclick="window.scrollTo({top:0,behavior:'smooth'})">↑</button>
 
@@ -3859,15 +3841,20 @@ priceLine + '\n' +
         /* leaving the page (a car's «نقل», «بيع», the bottom bar…): the 3D lets go of the phone's graphics memory first.
            An iPhone keeps the page in memory for «back», and the next page opens with the room it needs. Shown again
            from that memory, the page loads afresh: the stock as it is now (a car just moved shows where it went) */
+        var ydLeft = false;
         window.addEventListener('pagehide', function () {
             clearTimeout(ydLiveT);
             if (!yard) return;
             try { yard.destroy(); } catch (e) {}
-            yard = null;
+            yard = null; ydLeft = true;
             document.querySelectorAll('#ydStage canvas').forEach(function (c) { c.remove(); });
             var l = document.getElementById('ydLoad'); if (l) l.hidden = false;
         });
-        window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
+        // (some phones say «pagehide» when another app is opened, and the page was never left: back on it, the yard is built again)
+        function ydBack() { if (ydLeft && !yard && yd && !yd.hidden && !ydFailed && window.F1Yard && !document.hidden) { ydLeft = false; ydStart(); } }
+        window.addEventListener('pageshow', function (e) { if (e.persisted) { location.reload(); return; } ydBack(); });
+        document.addEventListener('visibilitychange', ydBack);
+        window.addEventListener('focus', ydBack);
         function ydFail() {   // no 3D on this device after all: the flat map, as before
             ydFailed = true;
             if (yard) { try { yard.destroy(); } catch (e) {} yard = null; }

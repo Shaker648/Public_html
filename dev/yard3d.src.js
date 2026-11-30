@@ -260,6 +260,8 @@ function create(el, opts = {}) {
         const badged = i => !!(numOf && numOf.get(cars[i].id)) && !(i === hoverIdx && i !== selIdx);
         order.sort((a, b) => (numOf ? badged(b) - badged(a) : 0) || (b === selIdx || b === hoverIdx) - (a === selIdx || a === hoverIdx) || camera.position.distanceToSquared(cars[a].pos) - camera.position.distanceToSquared(cars[b].pos));
         const hits = q => placed.some(p => q[0] < p[2] + 4 && q[2] > p[0] - 4 && q[1] < p[3] + 3 && q[3] > p[1] - 3), showN = new Set();
+        let hb = 9;   // half a number badge; the cars narrow on the screen: smaller badges (all of them fit)
+        if (numOf) { const c0 = order.find(i => numOf.get(cars[i].id)); if (c0 != null) { const cw = 2.2 * f / camera.position.distanceTo(cars[c0].pos), sm = cw < 21; if (tagLayer.classList.contains('sm') !== sm) tagLayer.classList.toggle('sm', sm); hb = sm ? 7 : 9; } }
         for (const i of order) {
             const c = cars[i], must = i === selIdx || i === hoverIdx, n = numOf ? numOf.get(c.id) : 0;
             if (numOf ? !must && !n : !must && 4.6 * f / camera.position.distanceTo(c.pos) < 24) continue;   // too small on the screen to name (a numbered car always wears its number)
@@ -269,7 +271,7 @@ function create(el, opts = {}) {
             const x = (_tv.x + 1) / 2 * W, y = (1 - _tv.y) / 2 * H;
             if (x < x0 || x > W || y < 8 || y > H) continue;
             if (badge) {
-                const r = [x - 9, y - 9, x + 9, y + 9];
+                const r = [x - hb, y - hb, x + hb, y + hb];
                 if (!must && placed.some(p => r[0] < p[2] - 1 && r[2] > p[0] + 1 && r[1] < p[3] - 1 && r[3] > p[1] + 1)) continue;
                 placed.push(r); showN.add(i);
                 c.badge.style.transform = 'translate(' + Math.round(r[0]) + 'px,' + Math.round(r[1]) + 'px)';
@@ -302,8 +304,8 @@ function create(el, opts = {}) {
         if (again) invalidate();
     }
     /* ── the live note over the car an event is about ── */
-    let evAnchor = null, evW = 0, evH = 0;
-    function showEv(html, kind, anchor) { evEl.innerHTML = html; evEl.className = 'yd-ev on k-' + kind; evAnchor = anchor; evW = 0; invalidate(); }
+    let evAnchor = null, evW = 0, evH = 0, evMini = false;
+    function showEv(html, kind, anchor) { evEl.innerHTML = html; evEl.className = 'yd-ev on k-' + kind + (evMini ? ' mini' : ''); evAnchor = anchor; evW = 0; invalidate(); }
     function hideEv() { evEl.classList.remove('on'); evAnchor = null; }
     function placeEv() {
         if (!evAnchor) return;
@@ -327,6 +329,7 @@ function create(el, opts = {}) {
         fitAspect = Math.max(0.25, (w - ins) / h);
         camera.updateProjectionMatrix();
         evEl.style.maxWidth = ins ? Math.max(150, w - ins - 12) + 'px' : ''; evW = 0;
+        evMini = w - ins < 240; evEl.classList.toggle('mini', evMini);   // little room (a branch's list on a small phone): the note in one line
         if (grew && world && !paused && !gone && !lost) { renderer.render(scene, camera); placeTags(); placeEv(); }   // drawn again at once: no black blink
         invalidate();
     }
