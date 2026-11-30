@@ -3856,6 +3856,18 @@ priceLine + '\n' +
             };
             setTimeout(again, 150);
         }
+        /* leaving the page (a car's «نقل», «بيع», the bottom bar…): the 3D lets go of the phone's graphics memory first.
+           An iPhone keeps the page in memory for «back», and the next page opens with the room it needs. Shown again
+           from that memory, the page loads afresh: the stock as it is now (a car just moved shows where it went) */
+        window.addEventListener('pagehide', function () {
+            clearTimeout(ydLiveT);
+            if (!yard) return;
+            try { yard.destroy(); } catch (e) {}
+            yard = null;
+            document.querySelectorAll('#ydStage canvas').forEach(function (c) { c.remove(); });
+            var l = document.getElementById('ydLoad'); if (l) l.hidden = false;
+        });
+        window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
         function ydFail() {   // no 3D on this device after all: the flat map, as before
             ydFailed = true;
             if (yard) { try { yard.destroy(); } catch (e) {} yard = null; }

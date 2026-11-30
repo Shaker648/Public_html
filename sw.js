@@ -21,12 +21,18 @@ self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim(
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function offlinePage(sent) {
   const r = await caches.match('offline.html', { cacheName: OFFLINE });
-  if (!r) return Response.error();
+  if (!r) return new Response('<!DOCTYPE html><html lang="ar" dir="rtl"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#020617;color:#f1f5f9;font-family:Tahoma,Arial,sans-serif;text-align:center;padding:24px"><div><div style="font-size:46px">📡</div><h1 style="font-size:21px">لا يوجد اتصال بالإنترنت</h1><p style="color:#94a3b8">' + (sent ? 'انقطع الاتصال أثناء الإرسال — ارجع وتأكد قبل الإرسال مرة أخرى.' : 'تُفتح الصفحة تلقائياً فور عودة الاتصال.') + '</p></div>' + (sent ? '' : '<script>setInterval(function(){fetch("offline.html?ping="+Date.now(),{cache:"no-store"}).then(function(r){if(r.ok)location.reload()}).catch(function(){})},5000)</script>') + '</body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });   // (never the browser's own error screen)
   if (!sent) return r;
   const html = (await r.text()).replace('<body>', '<body class="sent">');
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
-self.addEventListener('fetch', (event) => {
+// iPhone / iPad / Safari: page loads are left to Safari itself. Its service-worker handling of page loads has
+// known faults — a page that redirects (after a form, or the sign-in and update checks), or a new version of this
+// file arriving while a page opens, can end on an error screen instead of the page. The notifications above and
+// below work the same either way; Safari shows its own «no connection» screen.
+const UA = (self.navigator && self.navigator.userAgent) || '';
+const APPLE = /iPhone|iPad|iPod/.test(UA) || (/Version\/[\d.]+.*Safari\//.test(UA) && !/Chrome|Chromium|CriOS|Edg|OPR|Android/.test(UA));
+if (!APPLE) self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.mode !== 'navigate') return;
   if (req.method !== 'GET') { event.respondWith(fetch(req).catch(() => offlinePage(true))); return; }
