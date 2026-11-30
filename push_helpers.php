@@ -938,7 +938,7 @@ function notify_message(PDO $pdo, string $event, array $d, string $lang): array
                 $url = 'sys_update.php?lang=' . $lang . '&ask=1';
             } else {
                 $title = '📲 ' . ($ar ? ($uk === 'start' ? 'بدأ تثبيت تحديث النظام' : 'جاري تثبيت تحديث جديد للنظام') : ($uk === 'start' ? 'The system update is installing' : 'A new system update is installing'));
-                $body[] = $ar ? '🔄 يُغلق النظام على أجهزتك حوالي ' . push_ar_mins($um) . ' أثناء التثبيت، ثم يفتح وحده' : '🔄 The system closes on your devices for about ' . $um . ' min while it installs, then opens by itself';
+                $body[] = $ar ? '🔄 يُغلق النظام على الجهاز المحدد حوالي ' . push_ar_mins($um) . ' أثناء التثبيت، ثم يفتح وحده' : '🔄 The system closes on the chosen device for about ' . $um . ' min while it installs, then opens by itself';
                 $url = 'sys_update.php?lang=' . $lang;
             }
             if ($ut !== '') $body[] = '✨ ' . $ut;

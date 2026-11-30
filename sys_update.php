@@ -177,7 +177,7 @@ body.stx-on .f1s-fab,body.stx-on .bn2,body.stx-on #f1c-chat-bubble{display:none!
     <h1><?= $ar ? 'تحديث جديد متاح للنظام' : 'A new system update is available' ?></h1>
     <div class="ttl"><?= htmlspecialchars($title) ?></div>
     <div class="su-note" style="margin-top:4px">⏰ <?= $ar ? 'يُثبَّت تلقائياً ' . htmlspecialchars($when) . ' — حوالي ' . push_ar_mins($mins) : 'It installs by itself ' . htmlspecialchars($when) . ' — about ' . $mins . ' min' ?><br>
-        🔄 <?= $ar ? 'أثناء التثبيت يُغلق النظام على أجهزتك، ثم يفتح وحده عند الانتهاء.' : 'While it installs the system closes on your devices, then opens by itself.' ?></div>
+        🔄 <?= $ar ? 'أثناء التثبيت يُغلق النظام على هذا الجهاز، ثم يفتح وحده عند الانتهاء.' : 'While it installs the system closes on this device, then opens by itself.' ?></div>
     <?php if ($notes): ?><div class="su-new"><h3>✨ <?= $ar ? 'الجديد في هذا التحديث' : 'What is new' ?></h3><ul><?php foreach ($notes as $n): ?><li><?= htmlspecialchars($n) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
     <div class="su-btns">
         <button type="button" class="su-go" id="suNow">📲 <?= $ar ? 'ثبّت الآن' : 'Install now' ?></button>
