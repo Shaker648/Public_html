@@ -295,6 +295,12 @@ window.addEventListener('error', function (e) {
 .su-tw small{display:block;margin-top:3px;color:#fcd34d;font-weight:700}.su-tw a{display:inline-block;margin-top:6px;color:#7dd3fc;font-weight:800}
 .su-hide button{padding:12px 18px;border:0;background:none;color:var(--mut);opacity:.3;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer}
 .su-hide button:hover,.su-hide button:focus-visible,.su-hide button[aria-expanded="true"]{opacity:.85}
+/* 🧊 «عرض المخزون» (3D only, or the cards too): folded the same way, under the update line */
+.iv-sw{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.iv-sw button{min-height:52px;padding:8px 10px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--txt);font:inherit;font-size:13.5px;font-weight:900;cursor:pointer}
+.iv-sw button.on{border-color:rgba(56,189,248,.7);background:rgba(56,189,248,.12);color:#e0f2fe;box-shadow:0 0 0 3px rgba(56,189,248,.12)}
+.iv-sw button small{display:block;margin-top:2px;font-size:11px;font-weight:700;color:var(--mut)}
+.iv-sw button:disabled{opacity:.6;cursor:wait}
 .su-tab .ld-o.on{border-color:rgba(56,189,248,.6);background:rgba(56,189,248,.08)}.su-tab .ld-o input{accent-color:#38bdf8}
 .su-grp{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .su-grp button,.su-m button{height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--txt);font:inherit;font-size:12.5px;font-weight:800;cursor:pointer}
@@ -523,7 +529,37 @@ window.addEventListener('error', function (e) {
     </section>
     <?php if ($isAdmin): ?>
     <!-- 📲 «تحديث النظام»: admins only — out of the way at the very bottom of the page, folded, faint -->
-    <div class="su-hide"><button type="button" id="suOpen" aria-expanded="false" aria-controls="suPanel">📲 <?= $ar ? 'تحديث النظام' : 'System update' ?><?= $updLive ? ' · ' . $updLive : '' ?></button></div>
+    <div class="su-hide"><button type="button" id="suOpen" aria-expanded="false" aria-controls="suPanel">📲 <?= $ar ? 'تحديث النظام' : 'System update' ?><?= $updLive ? ' · ' . $updLive : '' ?></button><button type="button" id="ivOpen" aria-expanded="false" aria-controls="ivPanel">🧊 <?= $ar ? 'عرض المخزون' : 'Stock view' ?></button></div>
+    <?php $iv3d = !function_exists('push_setting') || push_setting($pdo, 'inv_3d_only', '1') === '1'; ?>
+    <div id="ivPanel" class="su-tab" hidden>
+    <section class="nf-card">
+        <h2>🧊 <?= $ar ? 'عرض المخزون في الرئيسية — للجميع' : 'How the dashboard shows the stock — for everyone' ?></h2>
+        <p class="nf-note"><?= $ar ? '«ثلاثي الأبعاد فقط»: المخزون يظهر كساحة الفروع ثلاثية الأبعاد، وكل أزرار الكارت (بيع، حجز، نقل، تعديل، الرحلة…) تظهر عند الضغط على السيارة. «الكروت والقوائم»: تعود الكروت كما كانت (وتبقى الساحة في «خريطة الفروع»). يُطبَّق عند فتح الرئيسية.' : '«3D only»: the stock shows as the 3D yard, and every card button (sell, reserve, transfer, edit, journey…) shows when a car is tapped. «Cards and lists»: the cards come back (the yard stays under «branch map»). Applies when the dashboard is opened.' ?></p>
+        <div class="iv-sw" role="group">
+            <button type="button" data-iv="1" class="<?= $iv3d ? 'on' : '' ?>" aria-pressed="<?= $iv3d ? 'true' : 'false' ?>">🧊 <?= $ar ? 'ثلاثي الأبعاد فقط' : '3D only' ?><small><?= $ar ? 'الساحة + أزرار كل سيارة' : 'the yard + each car\'s buttons' ?></small></button>
+            <button type="button" data-iv="0" class="<?= $iv3d ? '' : 'on' ?>" aria-pressed="<?= $iv3d ? 'false' : 'true' ?>">🗂 <?= $ar ? 'الكروت والقوائم' : 'Cards and lists' ?><small><?= $ar ? 'كما كان من قبل' : 'as before' ?></small></button>
+        </div>
+        <div class="nf-msg" id="ivMsg" role="status"></div>
+    </section>
+    </div>
+    <script>
+    (function () {   // 🧊 the stock view switch (inv_view.php): folded at the bottom like the update
+        const AR = <?= json_encode($ar) ?>, CSRF = <?= json_encode($csrf) ?>, panel = document.getElementById('ivPanel'), fold = document.getElementById('ivOpen'), msg = document.getElementById('ivMsg');
+        fold.addEventListener('click', () => { panel.hidden = !panel.hidden; fold.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true'); if (!panel.hidden) fold.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+        panel.querySelectorAll('[data-iv]').forEach(b => b.addEventListener('click', async () => {
+            if (b.classList.contains('on')) return;
+            const on = b.dataset.iv === '1', all = panel.querySelectorAll('[data-iv]');
+            all.forEach(x => { x.disabled = true; });
+            let r = null;
+            try { r = await (await fetch('inv_view.php', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ csrf: CSRF, on }) })).json(); } catch (e) {}
+            all.forEach(x => { x.disabled = false; });
+            if (r && r.ok) {
+                all.forEach(x => { const me = x === b; x.classList.toggle('on', me); x.setAttribute('aria-pressed', me ? 'true' : 'false'); });
+                msg.className = 'nf-msg ok'; msg.textContent = AR ? (on ? '✓ تم — الرئيسية تعرض المخزون ثلاثي الأبعاد فقط للجميع' : '✓ تم — الكروت والقوائم عادت للجميع') : (on ? '✓ Done — the dashboard shows the 3D stock only' : '✓ Done — the cards and lists are back for everyone');
+            } else { msg.className = 'nf-msg bad'; msg.textContent = AR ? 'تعذّر الحفظ — حدّث الصفحة وحاول مرة أخرى' : 'Could not save — refresh and try again'; }
+        }));
+    })();
+    </script>
     <div id="suPanel" class="su-tab" hidden>
     <section class="nf-card">
         <h2>📲 <?= $ar ? 'تثبيت تحديث جديد' : 'Install a new update' ?></h2>
