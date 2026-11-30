@@ -241,6 +241,10 @@ if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 $csrfToken = $_SESSION['csrf_token'];
+// 🧊 the stock shown only as the 3D yard — an admin's switch for everyone («المزيد»), on until turned off.
+// A device that cannot run 3D (or where it fails to start) keeps the cards, so nobody is left unable to work.
+if (!function_exists('push_setting') && is_file(__DIR__ . '/push_helpers.php')) require_once __DIR__ . '/push_helpers.php';
+$inv3dOnly = function_exists('push_setting') && push_setting($pdo, 'inv_3d_only', '1') === '1';
 
 // ─── Build query with pricing join ───────────────────────────────────────────
 $conditions = [];
@@ -824,6 +828,29 @@ function arDate($dt, $lang) {
         .pk-acts { margin-top:14px; }
         .pk-acts a { display:flex; align-items:center; justify-content:center; height:48px; border-radius:14px; background:rgba(147,51,234,.2); border:1px solid rgba(147,51,234,.5); color:#f3e8ff; font-weight:800; font-size:14.5px; text-decoration:none; }
         .pk-msg { text-align:center; color:#94a3b8; font-weight:700; padding:26px 0; }
+        /* the car's own buttons in its sheet (the same ones its card has, for this person) */
+        .pk-do { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:14px; }
+        .pk-do form { display:contents; }
+        .pk-do a, .pk-do button { display:flex; align-items:center; justify-content:center; gap:6px; width:100%; min-width:0; height:50px; box-sizing:border-box; border-radius:14px; border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.06); color:#f1f5f9; font:inherit; font-size:14.5px; font-weight:900; text-decoration:none; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .pk-do .btn-sell, .pk-do .btn-soldnow { background:linear-gradient(90deg,#16a34a,#22c55e); border-color:transparent; color:#fff; box-shadow:0 8px 20px rgba(34,197,94,.25); }
+        .pk-do .btn-reserve { background:rgba(251,191,36,.15); border-color:rgba(251,191,36,.55); color:#fde68a; }
+        .pk-do .btn-unreserve { background:rgba(148,163,184,.12); border-color:rgba(148,163,184,.45); color:#e2e8f0; }
+        .pk-do .btn-transfer { background:rgba(56,189,248,.13); border-color:rgba(56,189,248,.5); color:#e0f2fe; }
+        .pk-do .btn-edit { background:rgba(168,85,247,.14); border-color:rgba(168,85,247,.5); color:#f3e8ff; }
+        .pk-do .btn-journey, .pk-do .pk-qr { background:rgba(255,255,255,.05); }
+        .pk-do > :only-child, .pk-do > form:only-child button { grid-column:1/-1; }
+        .pk-price { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-top:12px; padding:10px 12px; border-radius:14px; background:rgba(34,197,94,.08); border:1px solid rgba(34,197,94,.3); font-size:13px; font-weight:800; color:#bbf7d0; }
+        .pk-price b { font-size:18px; color:#f0fdf4; }
+        .pk-price a { margin-inline-start:auto; color:#86efac; text-decoration:none; font-weight:900; }
+        .pk-res { margin-top:10px; padding:9px 12px; border-radius:14px; background:rgba(251,191,36,.08); border:1px solid rgba(251,191,36,.3); font-size:12.5px; font-weight:800; color:#fde68a; }
+        /* 🧊 3D only: the yard is the stock view (the cards stay on the page, hidden: the filters, the sheet's buttons and the yard read them) */
+        body.inv3d #vwSwitch, body.inv3d #heatBtn, body.inv3d #heatLeg, body.inv3d #sortSel, body.inv3d #invGrid, body.inv3d #grpWrap, body.inv3d #yd2d { display:none !important; }
+        .yd-hits { display:flex; gap:6px; overflow-x:auto; padding:8px 12px; background:rgba(15,23,42,.92); border-bottom:1px solid rgba(255,255,255,.06); scrollbar-width:none; }
+        .yd-hits::-webkit-scrollbar { display:none; }
+        .yd-hits[hidden] { display:none; }
+        .yd-hits button { flex:none; max-width:260px; height:40px; padding:0 12px; border-radius:12px; border:1px solid rgba(56,189,248,.4); background:rgba(56,189,248,.1); color:#e0f2fe; font:inherit; font-size:12.5px; font-weight:800; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .yd-hits button i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-inline-end:6px; vertical-align:-1px; border:1px solid rgba(255,255,255,.35); }
+        .yd-hits .msg { color:#94a3b8; font-size:12.5px; font-weight:700; padding:10px 2px; white-space:nowrap; }
         .chip-sep { flex-shrink:0; width:1px; height:20px; background:rgba(255,255,255,.12); margin:0 3px; }
 
         @media (max-width:768px) {
@@ -1905,7 +1932,7 @@ body:has(#npCard.on) #f1c-chat-bubble { opacity:0; pointer-events:none; }
     <?php if (!empty($availableCarsList)):
         $yardLL = [];   // 🧊 the 3D yard: where each branch is («مواقع الفروع»), for its real direction from the others
         try { foreach ($pdo->query("SELECT name, lat, lng FROM branches") as $yb) if (is_numeric($yb['lat'] ?? null) && is_numeric($yb['lng'] ?? null) && ((float)$yb['lat'] || (float)$yb['lng'])) $yardLL[(string)$yb['name']] = [(float)$yb['lat'], (float)$yb['lng']]; } catch (Throwable $e) {} ?>
-    <div class="yd" id="yd" hidden data-ll="<?= htmlspecialchars(json_encode($yardLL), ENT_QUOTES) ?>">
+    <div class="yd" id="yd" hidden data-only="<?= $inv3dOnly ? '1' : '0' ?>" data-ll="<?= htmlspecialchars(json_encode($yardLL), ENT_QUOTES) ?>">
         <div class="yd-bar">
             <div class="yd-chips" id="ydChips" role="group">
                 <button type="button" data-f="all" class="on"><?= $lang === 'ar' ? 'الكل' : 'All' ?> <b></b></button>
@@ -1921,6 +1948,7 @@ body:has(#npCard.on) #f1c-chat-bubble { opacity:0; pointer-events:none; }
                 <button type="button" id="yd2d">⬜ <?= $lang === 'ar' ? 'مسطح' : 'Flat' ?></button>
             </div>
         </div>
+        <div class="yd-hits" id="ydHits" hidden aria-live="polite"></div>
         <div class="yd-stage" id="ydStage">
             <div class="yd-load" id="ydLoad"><i></i><?= $lang === 'ar' ? 'جاري تحميل الساحة…' : 'Loading the yard…' ?></div>
             <div class="yd-cap" id="ydCap" aria-live="polite"></div>
@@ -2178,6 +2206,9 @@ body:has(#npCard.on) #f1c-chat-bubble { opacity:0; pointer-events:none; }
                 <span class="mi-icon">🔠</span><?= $lang === 'ar' ? 'حجم الخط' : 'Text size' ?>: <b><?= $lang === 'ar' ? 'عادي' : 'Normal' ?></b>
             </a>
             <?php if ($isAdmin): ?>
+            <a href="#" class="more-item" id="moreInv3d" data-on="<?= $inv3dOnly ? '1' : '0' ?>">
+                <span class="mi-icon">🧊</span><?= $lang === 'ar' ? 'المخزون ثلاثي الأبعاد فقط (للجميع)' : '3D stock only (everyone)' ?>: <b><?= $inv3dOnly ? ($lang === 'ar' ? 'تشغيل' : 'On') : ($lang === 'ar' ? 'إيقاف' : 'Off') ?></b>
+            </a>
             <a href="devices.php?lang=<?= $lang ?>" class="more-item">
                 <span class="mi-icon">🔐</span><?= $lang === 'ar' ? 'الأجهزة' : 'Devices' ?>
             </a>
@@ -2192,6 +2223,24 @@ body:has(#npCard.on) #f1c-chat-bubble { opacity:0; pointer-events:none; }
     </div>
 </div>
 
+<?php if ($isAdmin): ?>
+<script>
+/* 🧊 «المخزون ثلاثي الأبعاد فقط» — the admin's switch, for everyone (inv_view.php) */
+(function () {
+    var b = document.getElementById('moreInv3d'); if (!b) return;
+    var AR = <?= json_encode($lang === 'ar') ?>, CSRF = <?= json_encode($csrfToken) ?>;
+    b.addEventListener('click', async function (e) {
+        e.preventDefault();
+        var on = b.dataset.on === '1';
+        if (!confirm(on ? (AR ? 'إظهار الكروت والقوائم مرة أخرى للجميع؟' : 'Show the cards and lists again for everyone?')
+                        : (AR ? 'عرض المخزون ثلاثي الأبعاد فقط للجميع؟\nكل أزرار الكارت (بيع، حجز، نقل، تعديل…) تظهر عند الضغط على السيارة.' : 'Show the stock only in 3D for everyone?\nEvery card button (sell, reserve, transfer, edit…) shows when a car is tapped.'))) return;
+        var r = null;
+        try { r = await (await fetch('inv_view.php', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ csrf: CSRF, on: !on }) })).json(); } catch (x) {}
+        if (r && r.ok) location.reload(); else alert(AR ? 'تعذّر الحفظ — حدّث الصفحة وحاول مرة أخرى' : 'Could not save — refresh and try again');
+    });
+})();
+</script>
+<?php endif; ?>
 <button class="scroll-top" id="scrollTop" aria-label="Scroll to top"
         onclick="window.scrollTo({top:0,behavior:'smooth'})">↑</button>
 
@@ -2600,8 +2649,35 @@ body:has(#npCard.on) #f1c-chat-bubble { opacity:0; pointer-events:none; }
         const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const L = AR ? { trim: 'الفئة', color: 'اللون', branch: 'الفرع', chassis: 'الشاسيه', year: 'السنة', notes: 'ملاحظات', hist: '🕘 آخر ما حدث لهذه السيارة', full: '🧭 رحلة السيارة كاملة', wait: 'جاري التحميل…', fail: 'تعذّر تحميل بيانات السيارة', by: 'بواسطة' }
                      : { trim: 'Trim', color: 'Colour', branch: 'Branch', chassis: 'Chassis', year: 'Year', notes: 'Notes', hist: '🕘 Latest on this car', full: '🧭 Full journey', wait: 'Loading…', fail: 'Could not load the car', by: 'by' };
-        const close = () => ov.classList.remove('on');
+        const close = () => { if (!ov.classList.contains('on')) return; ov.classList.remove('on'); document.dispatchEvent(new Event('f1peekclose')); };
         ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('.pk-x')) close(); });
+        /* what the car's card offers this person — the very same buttons (sell, reserve, transfer, edit, journey…): the 3D yard has no cards to tap */
+        function cardBits(id) {
+            const card = document.querySelector('#invGrid .vehicle-card[data-id="' + String(id).replace(/\D/g, '') + '"]');
+            if (!card) return { acts: '', top: '', jr: false };
+            const box = document.createElement('div'); box.className = 'pk-do';
+            card.querySelectorAll('.vc-acts a.btn, .vc-acts a.vc-mi, .vc-acts form').forEach(el => {
+                const k = el.cloneNode(true);
+                [k].concat([...k.querySelectorAll('a, button')]).forEach(x => x.classList.remove('btn', 'vc-mi'));
+                box.appendChild(k);
+            });
+            const qr = card.querySelector('.qr-sticker');
+            if (qr && typeof window.showQr === 'function') {
+                const b = document.createElement('button'); b.type = 'button'; b.className = 'pk-qr'; b.textContent = '🔳 QR';
+                b.dataset.ch = qr.dataset.ch || ''; b.dataset.name = qr.dataset.name || ''; b.dataset.qid = qr.dataset.id || '';
+                box.appendChild(b);
+            }
+            let top = '';
+            const pr = card.querySelector('.cs-price b'), pl = card.querySelector('.cs-price a.vc-pbtn');
+            if (pr) top += '<div class="pk-price">' + (AR ? 'السعر الرسمي' : 'Official price') + ' <b>' + esc(pr.textContent) + '</b>' + (AR ? 'ج.م' : 'EGP') + (pl ? '<a href="' + esc(pl.getAttribute('href')) + '">' + esc(pl.textContent) + '</a>' : '') + '</div>';
+            const rm = card.querySelector('.reserved-meta');
+            if (rm) top += '<div class="pk-res">' + [...rm.querySelectorAll('span')].map(x => esc(x.textContent.trim())).join(' · ') + '</div>';
+            return { acts: box.children.length ? box.outerHTML : '', top: top, jr: !!card.querySelector('.btn-journey') };
+        }
+        box.addEventListener('click', e => {
+            const q = e.target.closest('.pk-qr'); if (!q || typeof window.showQr !== 'function') return;
+            window.showQr(q.dataset.ch, q.dataset.name, q.dataset.qid);
+        });
         document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
         async function open(id) {
             box.innerHTML = '<div class="pk-handle"></div><div class="pk-msg">' + L.wait + '</div>'; ov.classList.add('on');
@@ -2609,10 +2685,12 @@ body:has(#npCard.on) #f1c-chat-bubble { opacity:0; pointer-events:none; }
             try { r = await (await fetch('car_peek.php?lang=' + LANG + '&id=' + encodeURIComponent(id), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })).json(); } catch (e) {}
             if (!r || !r.ok) { box.innerHTML = '<div class="pk-handle"></div><div class="pk-head"><h3></h3><button type="button" class="pk-x">✕</button></div><div class="pk-msg">' + L.fail + '</div>'; return; }
             const c = r.car, f = (l, v, cls, wide) => v ? '<div class="pk-f' + (wide ? ' wide' : '') + '"><label>' + l + '</label><div' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(v) + '</div></div>' : '';
+            const cb = cardBits(id);
             box.innerHTML = '<div class="pk-handle"></div><div class="pk-head"><div><h3>' + (c.status === 'reserved' ? '🔒 ' : '🚗 ') + esc(c.title) + '</h3><small>' + esc(c.age) + '</small></div><button type="button" class="pk-x" aria-label="close">✕</button></div>' +
+                cb.acts + cb.top +
                 '<div class="pk-grid">' + f(L.trim, c.trim) + f(L.year, c.year) + f(L.color, c.color) + f(L.branch, c.branch) + f(L.chassis, c.chassis, 'ch', true) + f(AR ? '👁 آخر تأكيد فعلي' : '👁 Last physically confirmed', c.seen, '', true) + f(L.notes, c.notes, '', true) + '</div>' +
                 (r.history.length ? '<div class="pk-h4">' + L.hist + '</div>' + r.history.map(h => '<div class="pk-ev"><div><b>' + esc(h.what) + '</b>' + (h.by ? '<span>' + L.by + ' ' + esc(h.by) + '</span>' : '') + '</div><small>' + esc(h.when) + '</small></div>').join('') : '') +
-                (r.timeline ? '<div class="pk-acts"><a href="' + esc(r.timeline) + '">' + L.full + '</a></div>' : '');
+                (r.timeline && !cb.jr ? '<div class="pk-acts"><a href="' + esc(r.timeline) + '">' + L.full + '</a></div>' : '');
         }
         window.F1Peek = open;   // the branch map opens the same sheet
         document.addEventListener('click', e => {
@@ -3362,9 +3440,9 @@ priceLine + '\n' +
                     '</button>';
             }).join('') : '<div style="grid-column:1/-1;text-align:center;color:#64748b;padding:30px">🔍 ' + (AR ? 'لا توجد نتائج' : 'No results') + '</div>';
         }
-        function setView(v) {
+        function setView(v, keep) {   // keep: not remembered on this device (3D only, or its fallback)
             view = v;
-            try { localStorage.setItem(KEY, v); } catch (e) {}
+            if (!keep) { try { localStorage.setItem(KEY, v); } catch (e) {} }
             sw.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
             grid.classList.toggle('view-list', v === 'list');
             grid.classList.toggle('view-groups', v === 'groups' || v === 'map');
@@ -3453,6 +3531,7 @@ priceLine + '\n' +
         })();
         /* 🧊 «ساحة الفروع ثلاثية الأبعاد»: the branch map as a 3D car yard (yard3d.js — loaded only here, only on a device that can run it) */
         var yd = document.getElementById('yd'), yard = null, ydBusy = false, ydFailed = false, ydTopOn = false;
+        var INV3D = !!(yd && yd.dataset.only === '1'), ydHitOpen = false;   // the admin's «المخزون ثلاثي الأبعاد فقط»
         var coarse = false; try { coarse = matchMedia('(pointer: coarse)').matches; } catch (e) {}
         function ydPref() { try { return localStorage.getItem('f1cYard3d') || ''; } catch (e) { return ''; } }
         var ydGLok = null;
@@ -3475,6 +3554,7 @@ priceLine + '\n' +
         }
         function ydWant() {   // the map opens in 3D: chosen on this device, or a device strong enough
             if (!ydCan()) return false;
+            if (INV3D) return true;   // 3D only: whatever was chosen before on this device
             var p = ydPref();
             return p === '3d' || p === 'force' || (p !== '2d' && ydStrong());
         }
@@ -3489,6 +3569,19 @@ priceLine + '\n' +
             });
             order.sort(function (a, b) { return lots[b].cars.length - lots[a].cars.length; });
             return { lots: order.map(function (k) { return lots[k]; }) };
+        }
+        function ydHits() {   // 3D only: the cars a search or a filter leaves, as buttons — one tap flies to the car and opens it
+            var box = document.getElementById('ydHits'); if (!box) return;
+            if (!document.body.classList.contains('inv3d')) { box.hidden = true; return; }
+            var m = ydMatch();
+            if (!m) { box.hidden = true; box.innerHTML = ''; return; }
+            box.hidden = false;
+            if (!m.length) { box.innerHTML = '<span class="msg">🔍 ' + (AR ? 'لا توجد سيارة مطابقة' : 'No matching car') + '</span>'; return; }
+            if (m.length > 12) { box.innerHTML = '<span class="msg">🔍 ' + m.length + (AR ? ' سيارة مطابقة مضاءة في الساحة — اكتب أكثر لتظهر هنا بالاسم' : ' matching cars are lit in the yard — type more to list them here') + '</span>'; return; }
+            box.innerHTML = m.map(function (id) {
+                var c = grid.querySelector('.vehicle-card[data-id="' + id + '"]'); if (!c) return '';
+                return '<button type="button" data-hit="' + id + '"><i style="background:' + esc(c.dataset.hex || '#64748b') + '"></i>' + (c.dataset.status === 'reserved' ? '🔒 ' : '') + esc((c.dataset.title || '') + ' ' + (c.dataset.year || '')) + ' · ' + esc(c.dataset.colorLabel || '') + ' · ' + esc(c.dataset.branchLabel || '') + '</button>';
+            }).join('');
         }
         function ydMatch() {   // the cars the search and filters leave (null = all of them)
             var all = grid.querySelectorAll('.vehicle-card[data-id]'), ids = [];
@@ -3517,14 +3610,19 @@ priceLine + '\n' +
                 yard.set(ydData());
                 var m = ydMatch(); if (m) yard.match(m);
                 if (ydTopOn) yard.view('top');
-                ydChips(); ydHint();
+                ydChips(); ydHint(); ydHits();
                 document.getElementById('ydLoad').hidden = true;
+                if (INV3D) {   // from another page with ?search= and exactly one car: open it
+                    var q = new URLSearchParams(location.search).get('search'), mm = ydMatch();
+                    if (q && mm && mm.length === 1 && window.F1Peek) setTimeout(function () { yard.match(mm); ydHitOpen = true; F1Peek(mm[0]); }, 500);
+                }
             } catch (e) { ydFail(); }
         }
         function ydFail() {   // no 3D on this device after all: the flat map, as before
             ydFailed = true;
             if (yard) { try { yard.destroy(); } catch (e) {} yard = null; }
             ydFull(false); if (yd) yd.hidden = true;
+            if (document.body.classList.contains('inv3d')) { document.body.classList.remove('inv3d'); ydHits(); setView('cards', true); return; }   // no 3D here after all: the cards, so the work goes on
             if (view === 'map') { wrap.classList.add('on'); buildMap(); }
         }
         function ydShow() {   // → true when the 3D yard stands in for the flat map
@@ -3548,6 +3646,15 @@ priceLine + '\n' +
             ydHint();
         }
         if (yd) {
+            document.getElementById('ydHits').addEventListener('click', function (e) {
+                var b = e.target.closest('[data-hit]'); if (!b) return;
+                if (yard) { yard.match([+b.dataset.hit]); ydHitOpen = true; }   // the camera goes to it
+                if (window.F1Peek) F1Peek(b.dataset.hit);
+            });
+            document.addEventListener('f1peekclose', function () {   // closed after a search button: back to what the search shows (a car tapped in the yard leaves the camera where it is)
+                if (ydHitOpen && yard && !yd.hidden) yard.match(ydMatch());
+                ydHitOpen = false;
+            });
             document.getElementById('ydChips').addEventListener('click', function (e) {
                 var b = e.target.closest('button[data-f]'); if (!b || !yard) return;
                 document.querySelectorAll('#ydChips button').forEach(function (x) { x.classList.toggle('on', x === b); });
@@ -3608,10 +3715,11 @@ priceLine + '\n' +
         new MutationObserver(function () {
             if (view !== 'groups' && view !== 'map') return;
             clearTimeout(tmr);
-            tmr = setTimeout(view === 'groups' ? buildGroups : (yard && !yd.hidden) ? function () { yard.match(ydMatch()); } : buildMap, 80);   // the 3D yard dims what the filters leave out
+            tmr = setTimeout(view === 'groups' ? buildGroups : (yard && !yd.hidden) ? function () { yard.match(ydMatch()); ydHits(); } : buildMap, 80);   // the 3D yard dims what the filters leave out
         })
             .observe(grid, { subtree: true, attributes: true, attributeFilter: ['style'] });
-        setView(view);
+        if (INV3D && ydCan()) { document.body.classList.add('inv3d'); setView('map', true); }   // 🧊 3D only: the yard is the stock view
+        else setView(view);
     }
 
     document.querySelectorAll('.nv2 .nav-link').forEach(function (l) {

@@ -84,7 +84,7 @@ $EXPECTED = /*EXPECTED*/[
     'attendance.php' => 'f30453c41a427bc7d66412fc81092c90',
     'attendance_admin.php' => '7bf39922136e55833c987c2e0e86e9c3',
     'notifications_admin.php' => 'ec940b3a1089f7ac14d5789ccd72ec2c',
-    'dashboard.php' => 'eda3f7bac9d32a29a772c2f2f46335f4',
+    'dashboard.php' => '7e51298557aa8838f589e42a187176b8',
     'prices.php' => '0a1e32c255c2bacab37f16fee0563a23',
     'pricing_helpers.php' => '8a07e7ac7fba1194fd3fce1df9b23d9b',
     'pwa_head.php' => '5bcf1664b82d3459279445d292fbed1f',
@@ -101,6 +101,7 @@ $EXPECTED = /*EXPECTED*/[
     'yard3d.js' => 'f3a63395ef7b776a989fd8f9d433bba4',
     'sys_update.php' => 'e631f5c011eb1c43671ef8ed615023a2',
     'sys_update_helpers.php' => 'c423d3940a7a397f96d739cd8a9ae8b6',
+    'inv_view.php' => '0ead13597e9de158bd761bc0400f85c2',
 ]/*/EXPECTED*/;
 
 $rows = [];
