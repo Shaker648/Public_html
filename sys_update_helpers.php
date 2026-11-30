@@ -23,10 +23,14 @@
  *   sys_update_seen($pdo, $uid, $id)      «ابدأ» after «تم تثبيت التحديث»
  *   sys_update_scan($pdo)                 a scheduled one whose time came → «بدأ التثبيت»; finished ones closed
  *   sys_update_recent($pdo)               the admin page: the last updates, person by person
+ *   sys_update_selftest($pdo)             🧪 the self-test after the install: real checks, shown raw on the screen
+ *   sys_update_selftest_tell(...)         its problems → the admins, once per update
  */
 
 const SYSUP_DAYS = 3;                         // an update still installs on whoever opens the system up to 3 days after it starts
 const SYSUP_MINUTES = [1, 2, 3, 5, 10, 15];   // how long the install takes — the admin's choice
+// 🧪 the tables the system cannot work without (the ones the code makes by itself on first use are not asked for)
+const SYSUP_TABLES = ['users', 'cars', 'branches', 'sold_cars', 'movements', 'attendance_logs', 'sys_updates', 'sys_update_users'];
 
 function sys_update_tables(PDO $pdo): void
 {
@@ -44,6 +48,7 @@ function sys_update_tables(PDO $pdo): void
         created_by VARCHAR(100) NOT NULL,
         created_at DATETIME NOT NULL,
         ended_at DATETIME NULL,
+        test_warn TEXT NULL,
         KEY k_status (status, start_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $pdo->exec("CREATE TABLE IF NOT EXISTS sys_update_users (
@@ -229,4 +234,103 @@ function sys_update_recent(PDO $pdo, int $limit = 6): array
     }
     unset($s);
     return $ups;
+}
+
+/**
+ * 🧪 The self-test after an update (sys_update.php?selftest=1) — real checks, quick and read-only:
+ *   the files against the fingerprints «فحص النظام» (diagnose.php) has for them · the database: a ping, the tables
+ *   it cannot work without, 20 timed queries · PHP: the extensions, the session, the time zone, a hashing run ·
+ *   the photo folders can be written · the push keys.
+ * 'pub' is what the person's screen shows — no file or table names, only short codes; 'bad' names each problem
+ * (Arabic and English), for the admins only.
+ */
+function sys_update_selftest(PDO $pdo): array
+{
+    $t0 = hrtime(true);
+    $code = fn(string $x): string => substr(md5('f1c:' . $x), 0, 4);
+    $msOf = fn(int $a, int $b): float => round(($b - $a) / 1e6, 3);
+    $pub = ['files' => [], 'sig' => '', 'tables' => [], 'ntables' => 0, 'db' => null, 'bench' => null, 'ext' => [], 'sess' => false, 'tz' => '', 'cpu' => null, 'fs' => [], 'push' => false];
+    $bad = [];
+    $add = function (string $ar, string $en) use (&$bad) { $bad[] = ['ar' => $ar, 'en' => $en]; };
+    // 📁 the files, as «فحص النظام» checks them
+    $src = @file_get_contents(__DIR__ . '/diagnose.php');
+    if ($src !== false && preg_match('~/\*EXPECTED\*/\[(.*?)\]/\*/EXPECTED\*/~s', $src, $m)
+        && preg_match_all("~'([A-Za-z0-9_./-]+)'\s*=>\s*'([0-9a-f]{32})'~", $m[1], $mm, PREG_SET_ORDER)) {
+        $all = '';
+        foreach ($mm as [, $f, $want]) {
+            $path = __DIR__ . '/' . $f;
+            $got = (strpos($f, '..') === false && is_file($path)) ? (string)md5_file($path) : '';
+            $pub['files'][] = [$code($f), substr($got, 0, 16), $got === $want ? 1 : 0, $got !== '' ? (int)filesize($path) : 0];
+            $all .= $got;
+            if ($got === '') $add('📁 ' . $f . ' — غير موجود على السيرفر', '📁 ' . $f . ' — missing on the server');
+            elseif ($got !== $want) $add('📁 ' . $f . ' — نسخة مختلفة، ارفعه مرة أخرى', '📁 ' . $f . ' — a different version, upload it again');
+        }
+        $pub['sig'] = substr(sha1($all), 0, 12);
+    } else $add('📁 diagnose.php — بصمات الملفات غير موجودة، ارفعه مرة أخرى', '📁 diagnose.php — no file fingerprints, upload it again');
+    // 🗄️ the database
+    try {
+        $a = hrtime(true); $pdo->query('SELECT 1')->fetchColumn(); $pub['db'] = $msOf($a, hrtime(true));
+        $have = array_flip(array_map('strval', $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN)));
+        $pub['ntables'] = count($have);
+        foreach (SYSUP_TABLES as $t) {
+            $ok = isset($have[$t]); $ms = 0.0;
+            if ($ok) { try { $a = hrtime(true); $pdo->query('SELECT 1 FROM `' . $t . '` LIMIT 1')->fetchAll(); $ms = $msOf($a, hrtime(true)); } catch (Throwable $e) { $ok = false; } }
+            $pub['tables'][] = [$code($t), $ok ? 1 : 0, $ms];
+            if (!$ok) $add('🗄️ الجدول ' . $t . ' لا يعمل', '🗄️ The table ' . $t . ' does not work');
+        }
+        $lat = [];
+        for ($i = 0; $i < 20; $i++) { $a = hrtime(true); $pdo->query('SELECT 1')->fetchColumn(); $lat[] = hrtime(true) - $a; }
+        sort($lat);
+        $pub['bench'] = ['n' => 20, 'p50' => round($lat[9] / 1e6, 3), 'p95' => round($lat[18] / 1e6, 3), 'max' => round($lat[19] / 1e6, 3)];
+    } catch (Throwable $e) { $add('🗄️ قاعدة البيانات لا تستجيب كما يجب', '🗄️ The database does not answer as it should'); }
+    // ⚙️ PHP (the same extensions «فحص النظام» asks for)
+    foreach (['pdo_mysql', 'openssl', 'mbstring', 'curl', 'json'] as $x) {
+        $ok = extension_loaded($x); $pub['ext'][] = [$x, $ok ? 1 : 0];
+        if (!$ok) $add('⚙️ إضافة PHP ' . $x . ' غير مفعّلة — من hPanel ← PHP Extensions', '⚙️ The PHP extension ' . $x . ' is off — hPanel → PHP Extensions');
+    }
+    $pub['sess'] = session_status() === PHP_SESSION_ACTIVE;
+    $pub['tz'] = date_default_timezone_get();
+    $buf = str_repeat("F1C\0selftest", 262144);   // 3 MB
+    $a = hrtime(true); md5($buf); sha1($buf); $pub['cpu'] = ['mb' => round(strlen($buf) * 2 / 1048576, 1), 'ms' => $msOf($a, hrtime(true))];
+    unset($buf);
+    // 💾 the photo folders (or the folder they will be made in) can be written
+    foreach (['uploads/car_images', 'uploads/check_photos'] as $d) {
+        $p = __DIR__ . '/' . $d;
+        while (!is_dir($p) && strlen($p) > strlen(__DIR__)) $p = dirname($p);
+        $ok = is_writable($p); $pub['fs'][] = [$code($d), $ok ? 1 : 0];
+        if (!$ok) $add('💾 المجلد ' . $d . ' لا يقبل حفظ الصور — اجعل صلاحياته 755', '💾 The folder ' . $d . ' cannot save photos — set it to 755');
+    }
+    // 🔔 the push keys (made the first time a phone turns notifications on)
+    try { $pub['push'] = function_exists('push_setting') && push_setting($pdo, 'vapid_public') !== ''; } catch (Throwable $e) {}
+    $pub['ms'] = $msOf($t0, hrtime(true));
+    return ['pub' => $pub, 'bad' => $bad];
+}
+
+/**
+ * The self-test of someone's update found problems: the admins are told once per update (the first person to see
+ * them), with the problems by name; the update keeps them for the admin page. → true when the admins know.
+ */
+function sys_update_selftest_tell(PDO $pdo, int $uid, int $id, array $bad): bool
+{
+    if (!$bad || $id <= 0) return false;
+    try {
+        $own = $pdo->prepare("SELECT s.title FROM sys_update_users u JOIN sys_updates s ON s.id = u.update_id WHERE u.update_id = ? AND u.user_id = ?");
+        $own->execute([$id, $uid]);
+        $title = $own->fetchColumn();
+        if ($title === false) return false;   // not this person's update
+        $json = json_encode(array_slice($bad, 0, 20), JSON_UNESCAPED_UNICODE);
+        $mark = function () use ($pdo, $json, $id): int {
+            $st = $pdo->prepare("UPDATE sys_updates SET test_warn = ? WHERE id = ? AND test_warn IS NULL");
+            $st->execute([$json, $id]);
+            return $st->rowCount();
+        };
+        try { $first = $mark(); }
+        catch (Throwable $e) { $pdo->exec("ALTER TABLE sys_updates ADD COLUMN IF NOT EXISTS test_warn TEXT NULL"); $first = $mark(); }   // a table from before the self-test
+        if ($first && function_exists('notify_event')) {
+            $admins = array_map('strval', $pdo->query("SELECT username FROM users WHERE role = 'admin' AND active = 1")->fetchAll(PDO::FETCH_COLUMN));
+            if ($admins) notify_event($pdo, 'sys_update', ['kind' => 'warn', 'title' => (string)$title, 'items_ar' => array_column(array_slice($bad, 0, 5), 'ar'), 'items_en' => array_column(array_slice($bad, 0, 5), 'en'),
+                'more' => max(0, count($bad) - 5), 'only' => $admins, 'actor' => '', 'tag' => 'sysup-warn-' . $id, 'force' => true, 'now' => true]);
+        }
+        return true;
+    } catch (Throwable $e) { error_log('sys_update_selftest_tell: ' . $e->getMessage()); return false; }
 }

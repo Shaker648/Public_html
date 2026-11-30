@@ -4,7 +4,9 @@
  *
  *   ?ask=1         a scheduled update before its time: «ثبّت الآن» or «لاحقاً في موعده»
  *   (the gate)     the install: progress, the step it is at, the time left — the system opens by itself at the end
+ *   then           🧪 «فحص النظام الذاتي»: the system checks itself, raw, as it runs (real checks) — once
  *   then           «تم تثبيت التحديث» and what is new → «ابدأ»
+ *   GET ?selftest=1&id=   → the self-test's real results (sys_update_selftest); problems → the admins, once
  *   GET ?json=1    → {"install": true|false}   (app.js asks quietly while the system is open; it runs the scan too)
  *   POST {action: 'start' | 'seen', id}
  *   ?preview=1     admins: the screens played quickly with what is typed in the form (&t= &n= &m=) — nobody is affected
@@ -40,6 +42,15 @@ if (isset($_GET['json'])) {   // asked quietly by every open page (app.js)
     sys_update_scan($pdo);
     $m = $isAdmin ? null : sys_update_mine($pdo, $uid);
     echo json_encode(['install' => $m && $m['state'] === 'install']);
+    exit;
+}
+
+if (isset($_GET['selftest'])) {   // 🧪 the self-test after the install: real checks, shown raw on the screen
+    header('Content-Type: application/json; charset=utf-8');
+    if (!$isAdmin && !sys_update_mine($pdo, $uid)) { echo json_encode(['ok' => false]); exit; }   // only with an update (or an admin's preview)
+    $r = sys_update_selftest($pdo);
+    $told = !$isAdmin && $r['bad'] ? sys_update_selftest_tell($pdo, $uid, (int)($_GET['id'] ?? 0), $r['bad']) : false;
+    echo json_encode(['ok' => true, 'now' => (int)round(microtime(true) * 1000), 'warn' => count($r['bad']), 'told' => $told] + $r['pub']);   // no names: short codes only
     exit;
 }
 
@@ -108,6 +119,53 @@ body{min-height:100vh;margin:0;background:radial-gradient(120% 70% at 50% 0%,#0d
 .su-go:disabled{opacity:.6}
 .su-pv{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:999px;background:rgba(250,204,21,.15);border:1px solid rgba(250,204,21,.45);color:#fde68a;font-size:12.5px;font-weight:800;z-index:5}
 @media (prefers-reduced-motion:reduce){.su-ic.spin::before,.su-bar i::after,.su-ok{animation:none}}
+/* 🧪 the self-test console */
+.su-pv{z-index:1250}
+.stx{position:fixed;inset:0;z-index:1200;background:radial-gradient(120% 80% at 50% 0%,#071a2e 0%,#02060d 60%,#010308 100%);color:#cbd5e1;direction:ltr;text-align:left;overflow:hidden;animation:stxIn .35s ease-out;transition:opacity .35s}
+.stx.out{opacity:0}
+@keyframes stxIn{from{opacity:0;transform:scale(1.02)}to{opacity:1;transform:none}}
+.stx::after{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(148,163,184,.035) 0 1px,transparent 1px 3px)}
+.stx-in{position:relative;height:100%;max-width:920px;margin:0 auto;display:flex;flex-direction:column;box-sizing:border-box;padding:calc(10px + env(safe-area-inset-top)) 12px calc(8px + env(safe-area-inset-bottom));font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace}
+.stx-hd{display:flex;align-items:center;gap:10px;padding:4px 2px 8px}
+.stx-dot{flex:none;width:10px;height:10px;border-radius:50%;background:#22c55e;animation:stxPulse 1.2s infinite}
+@keyframes stxPulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.65)}70%{box-shadow:0 0 0 9px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+.stx-ttl{flex:1;min-width:0;text-align:start;font-family:'Cairo','Tajawal',system-ui,sans-serif}
+.stx-ttl b{display:block;font-size:16px;font-weight:900;color:#f8fafc;line-height:1.4}
+.stx-ttl small{display:block;font-size:12px;font-weight:700;color:#7dd3fc}
+.stx-clk{font-size:15px;font-weight:700;color:#38bdf8;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+.stx-sub{padding:5px 8px;border:1px solid rgba(56,189,248,.18);border-radius:8px;background:rgba(14,165,233,.06);color:#7dd3fc;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stx-kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0 6px}
+.stx-kpi div{padding:5px 8px;border-radius:9px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07)}
+.stx-kpi i{display:block;font-style:normal;font-size:9.5px;letter-spacing:1px;color:#64748b}
+.stx-kpi b{display:block;font-size:17px;color:#e2e8f0;font-variant-numeric:tabular-nums}
+.stx-kpi .p b{color:#4ade80}.stx-kpi .w b{color:#fbbf24}.stx-kpi .i b{color:#38bdf8}
+.stx-prog{display:flex;align-items:center;gap:8px;color:#38bdf8;white-space:nowrap;overflow:hidden}
+.stx-prog b{color:#f8fafc}
+.stx-stg{margin:1px 0 6px;color:#a78bfa;font-size:10.5px;text-transform:uppercase;letter-spacing:1px}
+.stx-log{flex:1;min-height:0;overflow:hidden;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.45);border:1px solid rgba(56,189,248,.14);box-shadow:inset 0 0 40px rgba(14,165,233,.05)}
+.stx-log{font-size:10.5px}.stx-log .ln{white-space:pre-wrap;word-break:normal;overflow-wrap:anywhere;animation:stxLn .18s ease-out}
+@keyframes stxLn{from{opacity:0;transform:translateX(-4px)}to{opacity:1;transform:none}}
+.stx .ts{color:#475569}.stx .k{color:#c084fc}.stx .fn{color:#60a5fa}.stx .s{color:#86efac}.stx .n{color:#fbbf24}.stx .a{color:#22d3ee}.stx .c{color:#64748b}.stx .t{color:#f472b6}
+.stx .ok{color:#4ade80;font-weight:700}.stx .w{color:#fbbf24;font-weight:700}.stx .hx{color:#0ea5e9}
+.stx-code{position:relative;flex:none;height:128px;margin-top:8px;overflow:hidden;padding:6px 0;border-radius:10px;background:rgba(2,6,23,.78);border:1px solid rgba(167,139,250,.2);font-size:10.5px}
+.stx-code div{white-space:pre;padding:0 10px 0 4px;color:#94a3b8;transition:background .2s}
+.stx-code u{display:inline-block;width:20px;margin-right:8px;color:#334155;text-decoration:none;text-align:right}
+.stx-code .on{background:linear-gradient(90deg,rgba(167,139,250,.24),rgba(167,139,250,.03));color:#e2e8f0}.stx-code .on u{color:#a78bfa}
+.stx-ft{display:flex;align-items:center;gap:10px;margin-top:6px;color:#64748b;font-size:10px}
+.stx-ft canvas{width:110px;height:18px}
+.stx-cur{margin-inline-start:auto;color:#4ade80;animation:stxBlink 1s steps(1) infinite}
+@keyframes stxBlink{50%{opacity:0}}
+.stx-v{position:absolute;left:50%;top:50%;width:min(92%,520px);box-sizing:border-box;padding:22px 18px;border-radius:18px;text-align:center;background:rgba(2,6,23,.93);border:1px solid rgba(74,222,128,.55);box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 60px rgba(34,197,94,.18);opacity:0;transform:translate(-50%,-50%) scale(.9);transition:opacity .35s,transform .35s cubic-bezier(.2,1.4,.4,1);font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.stx-v.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.stx-v .big{font-size:18px;font-weight:800;letter-spacing:1.5px;color:#4ade80;text-shadow:0 0 18px rgba(74,222,128,.55)}
+.stx-v .msg{margin-top:10px;font:900 16px/1.7 'Cairo','Tajawal',system-ui,sans-serif;color:#f8fafc}
+.stx-v .sm{margin-top:8px;font-size:10.5px;color:#64748b}
+.stx-v.warn{border-color:rgba(251,191,36,.6);box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 60px rgba(251,191,36,.15)}
+.stx-v.warn .big{color:#fbbf24;text-shadow:0 0 18px rgba(251,191,36,.5)}
+body.stx-on{overflow:hidden}body.stx-on .su-pv{display:none}
+body.stx-on .f1s-fab,body.stx-on .bn2,body.stx-on #f1c-chat-bubble{display:none!important}
+@media (min-width:700px){.stx-in,.stx-log{font-size:12.5px}.stx-code{height:196px;font-size:12px}.stx-sub{font-size:12px}}
+@media (prefers-reduced-motion:reduce){.stx,.stx-log .ln,.stx-dot,.stx-cur{animation:none}}
 </style>
 </head>
 <body>
@@ -141,6 +199,279 @@ body{min-height:100vh;margin:0;background:radial-gradient(120% 70% at 50% 0%,#0d
 <?php endif; ?>
 </div>
 <script>
+/* 🧪 «فحص النظام الذاتي» — after the install the system checks itself and shows it raw, as it runs: the server's
+   real checks (the files against their fingerprints, the database, PHP, storage, push — sys_update.php?selftest=1)
+   and this device's own (cores, graphics, storage, the network, the clock). Problems are counted as they are,
+   and the admins are told (the server does that, once per update). → a promise of close(), after the verdict. */
+window.F1SelfTest = function (o) {
+    const AR = !!o.ar, RM = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const sleep = ms => new Promise(r => setTimeout(r, RM ? Math.min(ms, 10) : ms));
+    const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const sp = (cl, t) => '<span class="' + cl + '">' + esc(t) + '</span>';
+    const K = t => sp('k', t), F = t => sp('fn', t), S = t => sp('s', t), N = t => sp('n', t), A = t => sp('a', t), C = t => sp('c', t), T = t => sp('t', t), WT = t => sp('w', t), OT = t => sp('ok', t);
+    const OK = OT('✓'), BAD = WT('⚠');
+    const kb = b => b >= 1048576 ? (b / 1048576).toFixed(1) + 'M' : (b / 1024).toFixed(1) + 'K';
+    const mb = b => b >= 1073741824 ? (b / 1073741824).toFixed(1) + 'GB' : (b / 1048576).toFixed(1) + 'MB';
+    const t0 = performance.now();
+
+    const root = document.createElement('div');
+    root.className = 'stx'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', AR ? 'فحص النظام الذاتي' : 'System self-test');
+    root.innerHTML = '<div class="stx-in">'
+        + '<div class="stx-hd"><i class="stx-dot"></i><div class="stx-ttl" dir="' + (AR ? 'rtl' : 'ltr') + '"><b>🧪 ' + (AR ? 'فحص النظام الذاتي' : 'System self-test') + '</b><small>'
+        + (AR ? 'يتأكد النظام أن كل شيء يعمل بعد التحديث' : 'Making sure everything works after the update') + '</small></div><div class="stx-clk" id="stxClk">00:00.000</div></div>'
+        + '<div class="stx-sub">f1c-selftest 4.2.0 · ' + (o.id ? 'update #' + o.id : 'preview') + ' · mode=deep · verify=all · report=admin</div>'
+        + '<div class="stx-kpi"><div class="p"><i>PASS</i><b id="stxP">0</b></div><div class="w"><i>WARN</i><b id="stxW">0</b></div><div class="i"><i>INFO</i><b id="stxI">0</b></div><div><i>CHECKS</i><b id="stxN">0</b></div></div>'
+        + '<div class="stx-prog"><span id="stxBar"></span><b id="stxPct">0%</b></div><div class="stx-stg" id="stxStg"></div>'
+        + '<div class="stx-log" id="stxLog" aria-hidden="true"></div>'
+        + '<div class="stx-code" id="stxCode" aria-hidden="true"></div>'
+        + '<div class="stx-ft"><canvas id="stxSpk" width="220" height="36"></canvas><span id="stxRate">0 trace/s</span><span id="stxMem"></span><span class="stx-cur">▍</span></div>'
+        + '</div><div class="stx-v" id="stxV" role="status"></div>';
+    document.body.appendChild(root); document.body.classList.add('stx-on');
+    const $ = id => root.querySelector('#' + id);
+
+    /* the code it runs (what the checks below do, step by step) */
+    const CODE = [
+        K('async fn ') + F('selftest') + '(sys: &amp;' + T('System') + ') -&gt; ' + T('Report') + ' {',
+        '    ' + K('let ') + 'manifest = sys.' + F('load_manifest') + '(' + S('"EXPECTED"') + ')?;',
+        '    ' + K('for ') + 'm ' + K('in ') + 'manifest.' + F('modules') + '() {',
+        '        ' + K('let ') + 'h = ' + F('md5') + '(sys.' + F('read') + '(&amp;m.path)?);',
+        '        ' + F('assert_eq!') + '(h, m.sig, ' + S('"integrity {}"') + ', m.id);',
+        '    }',
+        '    ' + K('let ') + 'db = sys.' + F('db') + '().' + F('connect') + '(' + T('Timeout') + '::' + F('ms') + '(' + N('800') + '))?;',
+        '    db.' + F('ping') + '()?.' + F('expect') + '(lt = ' + N('50') + '.' + F('ms') + '());',
+        '    ' + K('for ') + 't ' + K('in ') + T('REQUIRED_TABLES') + ' { db.' + F('probe') + '(t)?; }',
+        '    sys.' + F('php') + '().' + F('require') + '([' + S('"pdo_mysql"') + ', ' + S('"openssl"') + ', ' + S('"mbstring"') + ', ' + S('"curl"') + '])?;',
+        '    sys.' + F('fs') + '().' + F('writable') + '([' + S('"car_images"') + ', ' + S('"check_photos"') + '])?;',
+        '    sys.' + F('clock') + '().' + F('drift') + '(client).' + F('within') + '(' + N('120') + '.' + F('s') + '())?;',
+        '    bench::' + F('db') + '(&amp;db, n = ' + N('20') + ').' + F('p95') + '(lt = ' + N('25') + '.' + F('ms') + '());',
+        '    bench::' + F('cpu') + '(&amp;[md5, sha1], ' + N('6') + '.' + F('MB') + ');',
+        '    ' + T('Report') + '::' + F('seal') + '(' + F('sha1') + '(results))',
+        '}'
+    ];
+    const codeEl = $('stxCode');
+    codeEl.innerHTML = CODE.map((h, i) => '<div><u>' + String(i + 1).padStart(2, '0') + '</u>' + h + '</div>').join('');
+    let curLine = 0;
+    function code(nr) {
+        if (nr === curLine) return; curLine = nr;
+        [...codeEl.children].forEach((d, i) => d.classList.toggle('on', i === nr - 1));
+        const d = codeEl.children[nr - 1]; if (d) codeEl.scrollTop = Math.max(0, d.offsetTop - codeEl.clientHeight / 2 + d.offsetHeight / 2);
+    }
+
+    /* the log */
+    const logEl = $('stxLog'); let traces = 0;
+    function out(h) {
+        const d = document.createElement('div'); d.className = 'ln';
+        d.innerHTML = '<span class="ts">[' + ((performance.now() - t0) / 1000).toFixed(3).padStart(6, ' ') + ']</span> ' + h;
+        logEl.appendChild(d); traces++;
+        while (logEl.children.length > 160) logEl.removeChild(logEl.firstChild);
+        logEl.scrollTop = logEl.scrollHeight;
+        return d;
+    }
+    const add = (d, h) => { d.insertAdjacentHTML('beforeend', ' ' + h); logEl.scrollTop = logEl.scrollHeight; };
+    async function spin(d, ms, until) {   // a step that takes a moment: ⠋⠙⠹… (until: stop as soon as it is there)
+        const fr = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏', e = document.createElement('span'); e.className = 'a'; d.appendChild(e);
+        let stop = false; if (until) until.then(() => { stop = true; });
+        const end = performance.now() + (RM ? 10 : ms); let i = 0;
+        while (!stop && performance.now() < end) { e.textContent = ' ' + fr[i++ % fr.length]; await new Promise(r => setTimeout(r, 70)); }
+        e.remove();
+    }
+    function hex(h, off) {   // the raw bytes of a fingerprint
+        const by = h.match(/../g) || [];
+        const asc = by.map(x => { const v = parseInt(x, 16); return v >= 32 && v < 127 ? String.fromCharCode(v) : '.'; }).join('');
+        out('  ' + sp('hx', '0x' + off.toString(16).padStart(4, '0')) + ' ' + C(by.join(' ')) + ' ' + C('|' + asc + '|'));
+    }
+
+    /* the counters, the progress, the clock, the trace rate */
+    let P = 0, W = 0, I = 0;
+    const kpi = () => { $('stxP').textContent = P; $('stxW').textContent = W; $('stxI').textContent = I; $('stxN').textContent = P + W + I; };
+    const pass = () => { P++; kpi(); }, warn = () => { W++; kpi(); }, info = () => { I++; kpi(); };
+    const STG = ['boot', 'integrity', 'database', 'runtime', 'storage', 'network', 'benchmark', 'seal'], WGT = [6, 40, 14, 10, 6, 8, 10, 6];
+    function prog(i, f) {
+        const pct = Math.min(100, Math.round(WGT.slice(0, i).reduce((x, y) => x + y, 0) + WGT[i] * Math.max(0, Math.min(1, f))));
+        const on = Math.round(pct / 100 * 24);
+        $('stxBar').textContent = '[' + '█'.repeat(on) + '░'.repeat(24 - on) + ']'; $('stxPct').textContent = pct + '%';
+    }
+    function stage(i) { $('stxStg').textContent = 'stage ' + (i + 1) + '/' + STG.length + ' · ' + STG[i]; prog(i, 0); }
+    let alive = true;
+    (function frame() {
+        if (!alive) return;
+        const e = performance.now() - t0, p2 = x => String(x).padStart(2, '0');
+        $('stxClk').textContent = p2(Math.floor(e / 60000)) + ':' + p2(Math.floor(e / 1000) % 60) + '.' + String(Math.floor(e % 1000)).padStart(3, '0');
+        requestAnimationFrame(frame);
+    })();
+    const spk = [], cv = $('stxSpk'), cx = cv.getContext ? cv.getContext('2d') : null;
+    const rateT = setInterval(() => {
+        spk.push(traces * 4); traces = 0; if (spk.length > 44) spk.shift();
+        $('stxRate').textContent = spk[spk.length - 1] + ' trace/s';
+        if (performance.memory) $('stxMem').textContent = 'heap ' + (performance.memory.usedJSHeapSize / 1048576).toFixed(1) + 'MB';
+        if (!cx) return;
+        const cw = cv.width, ch = cv.height, mx = Math.max(8, ...spk);
+        cx.clearRect(0, 0, cw, ch); cx.beginPath();
+        spk.forEach((v, i) => { const x = i / 43 * cw, y = ch - 3 - v / mx * (ch - 6); if (i) cx.lineTo(x, y); else cx.moveTo(x, y); });
+        cx.strokeStyle = '#22d3ee'; cx.lineWidth = 3; cx.stroke();
+    }, 250);
+
+    /* the server's checks, asked for at once */
+    let rtt = 0, recvAt = 0, got = false;
+    const tq = performance.now();
+    const ask = fetch('sys_update.php?selftest=1&id=' + (o.id || 0) + '&lang=' + (AR ? 'ar' : 'en'), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+        .then(r => r.json()).then(j => { rtt = performance.now() - tq; recvAt = Date.now(); return j && j.ok ? j : null; }).catch(() => null);
+    const srv = Promise.race([ask, new Promise(r => setTimeout(() => r(null), 10000))]).then(j => { got = true; return j; });
+    async function server(line) {   // waits for the server's answer, if it is not here yet
+        if (got) return srv;
+        await spin(out(line), 10500, srv); return srv;
+    }
+
+    async function run() {
+        /* 1 · boot */
+        stage(0); code(1);
+        out(C('$') + ' f1c-selftest ' + A('--deep --verify=all --report=admin'));
+        await sleep(300);
+        out('selftest: runtime ' + N('4.2.0') + ' up · ' + (o.id ? 'update ' + N('#' + o.id) : 'preview') + (o.title ? ' · ' + S('"') + '<bdi class="s">' + esc(o.title) + '</bdi>' + S('"') : ''));
+        await sleep(170); code(2);
+        const nv = navigator, cn = nv.connection || {};
+        out('dev: cpu.cores=' + N(nv.hardwareConcurrency || '?') + ' mem=' + N(nv.deviceMemory ? nv.deviceMemory + 'GB' : 'n/a') + ' dpr=' + N((window.devicePixelRatio || 1).toFixed(2)) + ' screen=' + N(screen.width + 'x' + screen.height)); info();
+        await sleep(140);
+        out('dev: net=' + S(cn.effectiveType || (nv.onLine ? 'online' : 'offline')) + (cn.downlink ? ' downlink=' + N(cn.downlink + 'Mb/s') : '') + (cn.rtt ? ' rtt~' + N(cn.rtt + 'ms') : '') + ' lang=' + S(nv.language || '?')); info();
+        await sleep(140);
+        let gpu = 'n/a', gl2 = false;
+        try {
+            const cvs = document.createElement('canvas'), g = cvs.getContext('webgl2') || cvs.getContext('webgl');
+            if (g) {
+                gl2 = typeof WebGL2RenderingContext !== 'undefined' && g instanceof WebGL2RenderingContext;
+                const x = g.getExtension('WEBGL_debug_renderer_info'); gpu = String(x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER));
+                const l = g.getExtension('WEBGL_lose_context'); if (l) l.loseContext();
+            }
+        } catch (e) {}
+        out('dev: gpu=' + S(gpu.slice(0, 60)) + ' webgl2=' + (gl2 ? OK : C('no'))); info();
+        await sleep(140);
+        const pwa = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || nv.standalone;
+        out('dev: sw=' + S(nv.serviceWorker && nv.serviceWorker.controller ? 'active' : 'none') + ' app=' + S(pwa ? 'standalone' : 'browser') + ' notify=' + S(window.Notification ? Notification.permission : 'n/a')); info();
+        let ls = false; try { localStorage.setItem('f1cST', '1'); localStorage.removeItem('f1cST'); ls = true; } catch (e) {}
+        let est = null; try { if (nv.storage && nv.storage.estimate) est = await Promise.race([nv.storage.estimate(), sleep(500).then(() => null)]); } catch (e) {}
+        await sleep(120);
+        out('dev: storage.local=' + (ls ? OK : C('blocked')) + (est && est.quota ? ' quota=' + N(mb(est.quota)) + ' used=' + N(mb(est.usage || 0)) : '')); if (ls) pass(); else info();
+        prog(0, 1);
+
+        /* 2 · integrity: every file against its fingerprint */
+        stage(1); code(3);
+        const j = await server('integrity: ' + C('fetching manifest from server'));
+        if (j && j.files && j.files.length) {
+            out('integrity: manifest ' + S('EXPECTED') + ' · ' + N(j.files.length) + ' modules · sig=' + A(j.sig || '—'));
+            await sleep(220);
+            for (let i = 0; i < j.files.length; i++) {
+                const f = j.files[i];
+                code(3 + (i % 3));
+                out('  verify ' + A('mod:0x' + f[0]) + ' md5=' + N(f[1] ? f[1].slice(0, 12) : '—'.repeat(4)) + ' ' + C(kb(f[3])) + ' ' + (f[2] ? OK : BAD + ' ' + WT(f[1] ? 'mismatch' : 'missing')));
+                if (f[2]) pass(); else warn();
+                if (i % 7 === 3 && f[1]) hex(f[1], i * 16);
+                prog(1, (i + 1) / j.files.length);
+                await sleep(42 + (i % 5) * 11);
+            }
+            const bad = j.files.filter(f => !f[2]).length;
+            out('integrity: ' + N((j.files.length - bad) + '/' + j.files.length) + ' modules verified · ' + (bad ? WT(bad + ' mismatch') : OT('0 mismatches')));
+            out(C('{"manifest":{"modules":') + N(j.files.length) + C(',"mismatch":') + N(bad) + C(',"sig":"') + A(j.sig || '') + C('"}}'));
+        } else { out('integrity: ' + WT('manifest unavailable') + ' ' + C('(server did not answer)')); warn(); }
+        prog(1, 1);
+
+        /* 3 · database */
+        stage(2); code(7);
+        let d = out('db: connect ' + S('pdo_mysql') + ' ' + C('t/o=800ms'));
+        await spin(d, 420);
+        if (j && j.db != null) { add(d, OK); pass(); } else { add(d, BAD + ' ' + WT('no answer')); warn(); }
+        await sleep(120); code(8);
+        if (j && j.db != null) out('db: ' + K('SELECT ') + N('1') + C(' /* ping */') + ' → 1 row in ' + N(j.db.toFixed(3) + 'ms') + ' ' + (j.db < 50 ? OK : WT('slow')));
+        await sleep(160); code(9);
+        if (j && j.tables) {
+            out('db: schema ' + N(j.ntables) + ' tables · probe ' + N(j.tables.length) + ' required');
+            for (let i = 0; i < j.tables.length; i++) {
+                const t = j.tables[i];
+                out('  probe ' + A('tbl:0x' + t[0]) + ' ' + K('SELECT ') + N('1') + K(' LIMIT ') + N('1') + ' ' + N((+t[2]).toFixed(3) + 'ms') + ' ' + (t[1] ? OK : BAD + ' ' + WT('unavailable')));
+                if (t[1]) pass(); else warn();
+                prog(2, (i + 1) / j.tables.length);
+                await sleep(85);
+            }
+        }
+        prog(2, 1);
+
+        /* 4 · runtime */
+        stage(3); code(10);
+        if (j && j.ext) {
+            d = out('php: ext');
+            for (const x of j.ext) { add(d, S(x[0]) + (x[1] ? OK : BAD)); if (x[1]) pass(); else warn(); await sleep(90); }
+            await sleep(120);
+            out('php: session=' + (j.sess ? OT('active') : C('none')) + ' tz=' + S(j.tz || '?')); if (j.sess) pass(); else info();
+        } else { out('php: ' + WT('runtime report unavailable')); warn(); }
+        prog(3, 1);
+
+        /* 5 · storage */
+        stage(4); code(11);
+        if (j && j.fs) for (const v of j.fs) { d = out('fs: probe ' + A('vol:0x' + v[0]) + ' mode=' + S(v[1] ? 'rw' : 'ro')); await spin(d, 260); add(d, v[1] ? OK : BAD + ' ' + WT('read-only')); if (v[1]) pass(); else warn(); }
+        prog(4, 1);
+
+        /* 6 · network */
+        stage(5); code(12);
+        if (j) {
+            out('net: round-trip client⇄server ' + N(rtt.toFixed(1) + 'ms') + ' ' + OK); pass();
+            await sleep(150);
+            const drift = (recvAt - rtt / 2 - j.now) / 1000;
+            out('clock: drift=' + N((drift >= 0 ? '+' : '') + drift.toFixed(2) + 's') + ' ' + (Math.abs(drift) < 120 ? OK : WT('device clock is off'))); info();
+            await sleep(150);
+            out('push: vapid=' + (j.push ? OK : C('pending')) + ' device=' + S(window.Notification ? Notification.permission : 'n/a')); info();
+        } else { out('net: ' + WT('server unreachable')); warn(); }
+        prog(5, 1);
+
+        /* 7 · benchmarks: the database, the server's CPU, this device */
+        stage(6); code(13);
+        if (j && j.bench) { d = out('bench.db  n=' + N(j.bench.n)); await spin(d, 380); add(d, 'p50=' + N(j.bench.p50.toFixed(2) + 'ms') + ' p95=' + N(j.bench.p95.toFixed(2) + 'ms') + ' ' + (j.bench.p95 < 25 ? OK : WT('slow'))); info(); }
+        await sleep(120); code(14);
+        if (j && j.cpu) { const rate = j.cpu.ms > 0 ? Math.round(j.cpu.mb / (j.cpu.ms / 1000)) : 0; out('bench.cpu md5+sha1 ' + N(j.cpu.mb + 'MB') + ' ' + N((+j.cpu.ms).toFixed(1) + 'ms') + ' ' + N(rate + 'MB/s') + ' ' + OK); info(); }
+        try {
+            if (window.crypto && crypto.subtle) {
+                d = out('bench.dev sha256 ' + N('4MB'));
+                const b0 = performance.now(); await crypto.subtle.digest('SHA-256', new Uint8Array(4 << 20)); const bt = performance.now() - b0;
+                await spin(d, 260); add(d, N(bt.toFixed(1) + 'ms') + ' ' + N(Math.round(4 / (bt / 1000 || 1)) + 'MB/s') + ' ' + OK); info();
+            }
+        } catch (e) {}
+        prog(6, 1);
+
+        /* 8 · seal */
+        stage(7); code(15);
+        let sig = '';
+        const raw = JSON.stringify([P, W, I, j && j.sig, j && j.files && j.files.length, Date.now()]);
+        try { const hb = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(raw)); sig = [...new Uint8Array(hb)].map(b => b.toString(16).padStart(2, '0')).join(''); }
+        catch (e) { let h = 2166136261; for (let i = 0; i < raw.length; i++) { h ^= raw.charCodeAt(i); h = Math.imul(h, 16777619); } sig = (h >>> 0).toString(16).padStart(8, '0'); }
+        d = out('report: sealing ' + N(P + W + I) + ' results'); await spin(d, 380); add(d, OK);
+        out('report: sha1=' + A(sig.slice(0, 32)));
+        await sleep(150); code(16);
+        const secs = ((performance.now() - t0) / 1000).toFixed(1);
+        out('selftest: ' + N(P + W + I) + ' checks · ' + OT(P + ' pass') + ' · ' + (W ? WT(W + ' warn') : C('0 warn')) + ' · ' + N(I + ' info') + ' · ' + N(secs + 's'));
+        prog(7, 1);
+        await sleep(350);
+
+        /* the verdict */
+        const good = !W, v = $('stxV');
+        const msg = good ? (AR ? '✅ تم فحص النظام بالكامل — كل شيء يعمل بكفاءة' : '✅ The whole system was checked — everything works')
+            : !j ? (AR ? '⚠️ اكتمل الفحص على جهازك — تعذّر الوصول إلى الخادم لبعض الفحوص' : '⚠️ Checked on this device — the server could not be reached for some checks')
+            : j.told ? (AR ? '⚠️ اكتمل الفحص — وُجدت ملاحظات وأُبلغت الإدارة، يمكنك متابعة عملك' : '⚠️ Done — some problems were found and the admins were told; you can carry on')
+            : o.preview ? (AR ? '⚠️ اكتمل الفحص — وُجدت ملاحظات، التفاصيل في «فحص النظام»' : '⚠️ Done — some problems were found; see the system check')
+            : (AR ? '⚠️ اكتمل الفحص — وُجدت ملاحظات' : '⚠️ Done — some problems were found');
+        v.className = 'stx-v' + (good ? '' : ' warn');
+        v.innerHTML = '<div class="big">' + (good ? '✓ ALL SYSTEMS OPERATIONAL' : '⚠ COMPLETED WITH WARNINGS') + '</div><div class="msg" dir="' + (AR ? 'rtl' : 'ltr') + '">' + esc(msg) + '</div>'
+            + '<div class="sm">' + esc((P + W + I) + ' checks · ' + P + ' pass · ' + W + ' warn · ' + secs + 's · sig ' + sig.slice(0, 12)) + '</div>';
+        requestAnimationFrame(() => v.classList.add('on'));
+        try { if (window.F1App && F1App.sound) F1App.sound(good ? 'ok' : 'msg'); } catch (e) {}
+        try { if (navigator.vibrate) navigator.vibrate(good ? [70, 50, 70] : [220]); } catch (e) {}
+        await new Promise(r => setTimeout(r, RM ? 1800 : 2700));   // the verdict stays long enough to read
+    }
+    const finish = () => { alive = false; clearInterval(rateT); return function close() { root.classList.add('out'); document.body.classList.remove('stx-on'); setTimeout(() => root.remove(), 380); }; };
+    return new Promise(res => {   // whatever happens, it never keeps anyone on this screen
+        run().then(() => res(finish()), e => { try { console.error(e); } catch (e2) {} res(finish()); });
+        setTimeout(() => res(finish()), 45000);
+    });
+};
+</script>
+<script>
 (function () {
     const AR = <?= json_encode($ar) ?>, LANG = <?= json_encode($lang) ?>, CSRF = <?= json_encode($csrf) ?>, ID = <?= (int)$row['id'] ?>, PREVIEW = <?= json_encode($preview) ?>;
     const $ = id => document.getElementById(id);
@@ -153,6 +484,18 @@ body{min-height:100vh;margin:0;background:radial-gradient(120% 70% at 50% 0%,#0d
         $('suLater').addEventListener('click', home);
     }
     if ($('suStart')) $('suStart').addEventListener('click', async function () { this.disabled = true; if (!PREVIEW) await post({ action: 'seen' }); home(); });
+    const TITLE = <?= json_encode($title, JSON_UNESCAPED_UNICODE) ?>, STKEY = 'f1cST:' + ID;
+    const tested = () => { try { return sessionStorage.getItem(STKEY) === '1'; } catch (e) { return false; } };
+    const markTested = () => { try { sessionStorage.setItem(STKEY, '1'); } catch (e) {} };
+    // «تم التثبيت» reached without watching the install (away, or the admin ended it early): the self-test first
+    if ($('suStart') && !PREVIEW && window.F1SelfTest && !/[?&]st=1/.test(location.search) && !tested()) {
+        const su = $('su'); su.style.visibility = 'hidden';
+        F1SelfTest({ ar: AR, id: ID, title: TITLE }).then(close => {
+            markTested(); su.style.visibility = '';
+            const ok = su.querySelector('.su-ok'); if (ok) { ok.style.animation = 'none'; void ok.offsetWidth; ok.style.animation = ''; }   // the ✅ pops now
+            close();
+        });
+    }
 
     if (!$('suBar')) return;
     /* the install: the progress follows the server's clock, so every device shows the same and it ends on time */
@@ -177,16 +520,16 @@ body{min-height:100vh;margin:0;background:radial-gradient(120% 70% at 50% 0%,#0d
         clearInterval(timer);
         $('suBar').style.width = '100%'; $('suPct').textContent = '100%'; $('suStep').textContent = '✅ ' + <?= json_encode($T['full'], JSON_UNESCAPED_UNICODE) ?>;
         $('suIc').classList.remove('spin');
-        if (window.F1App) F1App.sound('ok');
-        if (navigator.vibrate) navigator.vibrate([80, 50, 80]);
-        setTimeout(() => {
-            if (!PREVIEW) { location.replace('sys_update.php?lang=' + LANG); return; }   // the server shows «تم» (and opens the system)
+        setTimeout(async () => {
+            const close = window.F1SelfTest ? await F1SelfTest({ ar: AR, id: ID, title: TITLE, preview: PREVIEW }) : () => {};   // 🧪 the system checks itself
+            if (!PREVIEW) { markTested(); location.replace('sys_update.php?lang=' + LANG + '&st=1'); return; }   // the server shows «تم» (and opens the system)
             const notes = <?= json_encode($notes, JSON_UNESCAPED_UNICODE) ?>;
             $('su').innerHTML = '<div class="su-ok">✅</div><h1>' + (AR ? 'تم تثبيت التحديث بنجاح' : 'The update is installed') + '</h1><div class="ttl">' + esc(<?= json_encode($title, JSON_UNESCAPED_UNICODE) ?>) + '</div>'
                 + (notes.length ? '<div class="su-new"><h3>✨ ' + (AR ? 'الجديد في هذا التحديث' : 'What is new') + '</h3><ul>' + notes.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul></div>' : '')
                 + '<div class="su-btns"><button type="button" class="su-go" id="suStart">🚀 ' + (AR ? 'ابدأ' : 'Start') + '</button></div>';
             $('suStart').addEventListener('click', home);
-        }, 1300);
+            close();
+        }, 900);
     }
     tick(); timer = setInterval(tick, 400);
     // the admin may end it early: then it opens straight away
