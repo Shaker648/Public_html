@@ -186,7 +186,8 @@ function create(el, opts = {}) {
     /* ── drawing: only when something moves ── */
     let raf = 0, paused = false, pulseUntil = 0, pulseKind = '', lastT = 0, slowSamples = [], slowChecked = false;
     const tweens = new Set();
-    function invalidate() { if (!raf && !paused && !gone) raf = requestAnimationFrame(frame); }
+    let lost = false;   // the phone took the GPU memory back (the app was in the background): nothing is drawn until it is rebuilt
+    function invalidate() { if (!raf && !paused && !gone && !lost) raf = requestAnimationFrame(frame); }
     function tween(ms, fn) { return new Promise(res => { tweens.add({ t0: performance.now(), ms: Math.max(1, ms), fn, res }); invalidate(); }); }
     function frame(now) {
         raf = 0;
@@ -445,14 +446,15 @@ function create(el, opts = {}) {
     // (on the container, while the event is on its way down: decided before the 3D controls see it)
     el.addEventListener('pointerdown', e => {
         if (e.target !== cv) return;
-        // shared with the page: a finger scrolls it (a tap still picks a car); the full screen yard takes every gesture
-        controls.enabled = !playing && (isFull || e.pointerType !== 'touch');
-        down = { x: e.clientX, y: e.clientY, t: performance.now(), far: 0 }; lastUp = null;
+        // on the page a finger moved sideways turns the yard, up or down scrolls the page (the canvas is touch-action
+        // pan-y: the browser takes the vertical ones), two fingers zoom; the full screen yard takes every gesture
+        controls.enabled = !playing;
+        down = { x: e.clientX, y: e.clientY, t: performance.now(), far: 0, touch: e.pointerType === 'touch' }; lastUp = null;
     }, true);
     el.addEventListener('pointermove', e => { if (down && e.target === cv) down.far = Math.max(down.far, Math.hypot(e.clientX - down.x, e.clientY - down.y)); }, true);
     el.addEventListener('pointerup', e => {
         if (!down) return;
-        lastUp = { far: Math.max(down.far, Math.hypot(e.clientX - down.x, e.clientY - down.y)), dt: performance.now() - down.t }; down = null;
+        lastUp = { far: Math.max(down.far, Math.hypot(e.clientX - down.x, e.clientY - down.y)), dt: performance.now() - down.t, touch: down.touch }; down = null;
     }, true);
     // the tap itself on «click»: a phone sends one after the finger lifts — had the car opened on «pointerup»,
     // that click would land on the car's sheet (just opened over the yard) and close it at once
@@ -461,9 +463,26 @@ function create(el, opts = {}) {
         if (!u || u.far > 8 || u.dt > 650 || playing) return;   // a drag that turned the yard is not a tap
         const h = hitAt(e.clientX, e.clientY);
         if (h && h.object.isSprite) { const L = h.object.userData.lot; select(-1); fit(L.box, top ? POLAR_TOP : POLAR_ANGLE); return; }
+        if (u.touch && carsNear(e.clientX, e.clientY, 18).length >= 2) {   // several cars under one finger: closer first — the next tap picks the right one
+            const b = new THREE.Box3(); carsNear(e.clientX, e.clientY, 70).forEach(i => b.expandByPoint(cars[i].pos));
+            select(-1); fit(b.expandByScalar(3), top ? POLAR_TOP : POLAR_ANGLE); return;
+        }
         if (h && h.object === paint && h.instanceId != null) { select(h.instanceId); if (opts.onPick) opts.onPick(cars[h.instanceId].id); return; }
+        const n = nearCar(e.clientX, e.clientY, 30);   // a finger is wider than a small car: the nearest lit car within reach
+        if (n >= 0) { select(n); if (opts.onPick) opts.onPick(cars[n].id); return; }
         select(-1);
     });
+    function screenDist(i, x, y, r, v) { v.copy(cars[i].pos).setY(0.6).project(camera); return v.z > 1 ? Infinity : Math.hypot(r.left + (v.x + 1) / 2 * r.width - x, r.top + (1 - v.y) / 2 * r.height - y); }
+    function nearCar(x, y, reach) {   // the nearest lit car on screen within reach (px), or -1
+        const r = cv.getBoundingClientRect(), v = new THREE.Vector3(); let best = -1, bd = reach;
+        cars.forEach((c, i) => { if (!isLit(i)) return; const d = screenDist(i, x, y, r, v); if (d < bd) { bd = d; best = i; } });
+        return best;
+    }
+    function carsNear(x, y, reach) {   // every lit car on screen within reach (px)
+        const r = cv.getBoundingClientRect(), v = new THREE.Vector3(), out = [];
+        cars.forEach((c, i) => { if (isLit(i) && screenDist(i, x, y, r, v) <= reach) out.push(i); });
+        return out;
+    }
     el.addEventListener('pointercancel', () => { down = null; }, true);
     // on the page a wheel scrolls it; Ctrl + wheel (or the full screen yard) zooms
     el.addEventListener('wheel', e => { if (e.target === cv && !isFull && !e.ctrlKey) e.stopPropagation(); }, { capture: true });
@@ -474,7 +493,7 @@ function create(el, opts = {}) {
         const now = performance.now(); if (now - hoverAt < 110) return; hoverAt = now;
         const h = hitAt(e.clientX, e.clientY); cv.style.cursor = h ? 'pointer' : 'grab';
     });
-    cv.addEventListener('webglcontextlost', e => { e.preventDefault(); if (opts.onFail) opts.onFail(); });
+    cv.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; if (raf) { cancelAnimationFrame(raf); raf = 0; } if (opts.onFail) opts.onFail('lost'); });
 
     function full(on) { isFull = !!on; cv.style.touchAction = isFull ? 'none' : 'pan-y'; setTimeout(resize, 30); }
     full(false);

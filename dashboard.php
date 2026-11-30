@@ -851,6 +851,27 @@ function arDate($dt, $lang) {
         .yd-hits button { flex:none; max-width:260px; height:40px; padding:0 12px; border-radius:12px; border:1px solid rgba(56,189,248,.4); background:rgba(56,189,248,.1); color:#e0f2fe; font:inherit; font-size:12.5px; font-weight:800; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .yd-hits button i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-inline-end:6px; vertical-align:-1px; border:1px solid rgba(255,255,255,.35); }
         .yd-hits .msg { color:#94a3b8; font-size:12.5px; font-weight:700; padding:10px 2px; white-space:nowrap; }
+        /* 3D only: the yard right under the search (that bar no longer sticks over it), as tall as the screen above
+           the bottom bar, its buttons on one row; nothing floats over it while it is on screen */
+        body.inv3d #controlBand { position:relative !important; top:auto !important; }
+        body.inv3d #controlBand.stuck { box-shadow:none; }
+        body.inv3d .section-divider { display:none !important; }
+        body.inv3d .yd { margin:2px 0 14px; scroll-margin-top:8px; }
+        body.inv3d .yd-stage { height:calc(100vh - 176px); height:calc(100svh - 176px - env(safe-area-inset-bottom)); min-height:300px; max-height:760px; }
+        @media (max-width:640px) {
+            body.inv3d .yd { margin-left:-6px; margin-right:-6px; border-radius:18px; }
+            body.inv3d .yd-bar { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; padding:8px 10px; gap:6px; }
+            body.inv3d .yd-bar::-webkit-scrollbar { display:none; }
+            body.inv3d .yd-chips, body.inv3d .yd-acts { flex-wrap:nowrap; }
+            body.inv3d .yd-bar button { height:36px; flex:none; }
+            body.inv3d .yd-acts { order:-1; }   /* on a phone: ⤢ ▶ ⬇ first, as icons — always in sight */
+            body.inv3d .yd-acts .yd-l { display:none; }
+            body.inv3d .yd-acts button { min-width:40px; padding:0 10px; font-size:15px; }
+            body.inv3d .yd-leg { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; white-space:nowrap; }
+            body.inv3d .yd-leg::-webkit-scrollbar { display:none; }
+            body.inv3d .yd-leg span { flex:none; }
+        }
+        body.yd-inview #f1c-chat-bubble, body.yd-inview #f1c-bot-say, body.yd-inview #f1c-brief, body.yd-inview .scroll-top { opacity:0 !important; pointer-events:none !important; }
         .chip-sep { flex-shrink:0; width:1px; height:20px; background:rgba(255,255,255,.12); margin:0 3px; }
 
         @media (max-width:768px) {
@@ -1942,9 +1963,9 @@ body:has(#npCard.on) #f1c-chat-bubble { opacity:0; pointer-events:none; }
                 <button type="button" data-f="isNew">✨ <?= $lang === 'ar' ? 'الجديدة' : 'New' ?> <b></b></button>
             </div>
             <div class="yd-acts">
-                <button type="button" id="ydTop" aria-pressed="false">⬇ <?= $lang === 'ar' ? 'من أعلى' : 'From above' ?></button>
-                <button type="button" id="ydPlay">▶ <?= $lang === 'ar' ? 'ما تحرّك اليوم' : 'What moved today' ?></button>
-                <button type="button" id="ydFull">⤢ <?= $lang === 'ar' ? 'ملء الشاشة' : 'Full screen' ?></button>
+                <button type="button" id="ydTop" aria-pressed="false" title="<?= $lang === 'ar' ? 'من أعلى' : 'From above' ?>">⬇ <span class="yd-l"><?= $lang === 'ar' ? 'من أعلى' : 'From above' ?></span></button>
+                <button type="button" id="ydPlay" title="<?= $lang === 'ar' ? 'ما تحرّك اليوم' : 'What moved today' ?>">▶ <span class="yd-l"><?= $lang === 'ar' ? 'ما تحرّك اليوم' : 'What moved today' ?></span></button>
+                <button type="button" id="ydFull" title="<?= $lang === 'ar' ? 'ملء الشاشة' : 'Full screen' ?>">⤢ <span class="yd-l"><?= $lang === 'ar' ? 'ملء الشاشة' : 'Full screen' ?></span></button>
                 <button type="button" id="yd2d">⬜ <?= $lang === 'ar' ? 'مسطح' : 'Flat' ?></button>
             </div>
         </div>
@@ -3592,9 +3613,9 @@ priceLine + '\n' +
             var h = document.getElementById('ydHint'); if (!h) return;
             var full = yd.classList.contains('full');
             h.textContent = AR ? (full ? (coarse ? '👆 إصبع للتدوير · إصبعان للتكبير والتحريك · اضغط سيارة لعرضها' : '🖱 اسحب للتدوير · العجلة للتكبير · اضغط سيارة لعرضها')
-                                       : (coarse ? '👆 اضغط سيارة لعرضها · ⤢ ملء الشاشة للتدوير والتكبير' : '🖱 اسحب للتدوير · Ctrl + العجلة للتكبير · اضغط سيارة لعرضها'))
+                                       : (coarse ? '👆 اسحب يميناً أو يساراً للتدوير · إصبعان للتكبير · اضغط سيارة لعرضها' : '🖱 اسحب للتدوير · Ctrl + العجلة للتكبير · اضغط سيارة لعرضها'))
                                : (full ? (coarse ? '👆 One finger turns · two zoom and move · tap a car to open it' : '🖱 Drag to turn · wheel to zoom · click a car to open it')
-                                       : (coarse ? '👆 Tap a car to open it · ⤢ full screen to turn and zoom' : '🖱 Drag to turn · Ctrl + wheel to zoom · click a car to open it'));
+                                       : (coarse ? '👆 Swipe sideways to turn · two fingers zoom · tap a car to open it' : '🖱 Drag to turn · Ctrl + wheel to zoom · click a car to open it'));
         }
         function ydChips() {
             if (!yard) return;
@@ -3606,7 +3627,7 @@ priceLine + '\n' +
         }
         function ydStart() {
             try {
-                yard = F1Yard.create(document.getElementById('ydStage'), { ar: AR, onPick: function (id) { if (window.F1Peek) F1Peek(id); }, onFail: ydFail });
+                yard = F1Yard.create(document.getElementById('ydStage'), { ar: AR, onPick: function (id) { if (window.F1Peek) F1Peek(id); }, onFail: ydLost });
                 yard.set(ydData());
                 var m = ydMatch(); if (m) yard.match(m);
                 if (ydTopOn) yard.view('top');
@@ -3617,6 +3638,20 @@ priceLine + '\n' +
                     if (q && mm && mm.length === 1 && window.F1Peek) setTimeout(function () { yard.match(mm); ydHitOpen = true; F1Peek(mm[0]); }, 500);
                 }
             } catch (e) { ydFail(); }
+        }
+        var ydRebuilt = 0;
+        function ydLost() {   // the phone took the 3D's graphics memory back (the app was in the background a while): the yard is built again when it is on screen
+            if (ydRebuilt >= 4) { ydFail(); return; }   // it keeps happening: the cards, so the work goes on
+            ydRebuilt++;
+            var again = function () {
+                if (document.hidden) { document.addEventListener('visibilitychange', function v() { if (!document.hidden) { document.removeEventListener('visibilitychange', v); setTimeout(again, 250); } }); return; }
+                try { if (yard) yard.destroy(); } catch (e) {}
+                yard = null;
+                document.querySelectorAll('#ydStage canvas').forEach(function (c) { c.remove(); });
+                document.getElementById('ydLoad').hidden = false;
+                if (yd && !yd.hidden) ydStart();
+            };
+            setTimeout(again, 150);
         }
         function ydFail() {   // no 3D on this device after all: the flat map, as before
             ydFailed = true;
@@ -3631,7 +3666,7 @@ priceLine + '\n' +
             if (yard) { yard.pause(false); yard.match(ydMatch()); return true; }
             if (window.F1Yard) { ydStart(); return true; }
             if (!document.getElementById('ydScript')) {
-                var sc = document.createElement('script'); sc.id = 'ydScript'; sc.src = 'yard3d.js?v=1'; sc.async = true;
+                var sc = document.createElement('script'); sc.id = 'ydScript'; sc.src = 'yard3d.js?v=<?= (int)@filemtime(__DIR__ . '/yard3d.js') ?>'; /* a new upload is never served from a phone's cache */ sc.async = true;
                 sc.onload = function () { if (!window.F1Yard) ydFail(); else if (view === 'map' && !yard) ydStart(); };
                 sc.onerror = ydFail;
                 document.head.appendChild(sc);
@@ -3651,6 +3686,9 @@ priceLine + '\n' +
                 if (yard) { yard.match([+b.dataset.hit]); ydHitOpen = true; }   // the camera goes to it
                 if (window.F1Peek) F1Peek(b.dataset.hit);
             });
+            if ('IntersectionObserver' in window) new IntersectionObserver(function (en) {   // the robot and ↑ step aside while the yard is on screen
+                document.body.classList.toggle('yd-inview', !yd.hidden && en[0].isIntersecting && en[0].intersectionRatio >= 0.3);
+            }, { threshold: [0, 0.3, 0.6] }).observe(yd);
             document.addEventListener('f1peekclose', function () {   // closed after a search button: back to what the search shows (a car tapped in the yard leaves the camera where it is)
                 if (ydHitOpen && yard && !yd.hidden) yard.match(ydMatch());
                 ydHitOpen = false;
@@ -3662,7 +3700,8 @@ priceLine + '\n' +
             });
             document.getElementById('ydTop').addEventListener('click', function () {
                 ydTopOn = !ydTopOn; this.classList.toggle('on', ydTopOn); this.setAttribute('aria-pressed', ydTopOn ? 'true' : 'false');
-                this.textContent = ydTopOn ? '↗ ' + (AR ? 'مائل' : 'Tilted') : '⬇ ' + (AR ? 'من أعلى' : 'From above');
+                var tl = ydTopOn ? (AR ? 'مائل' : 'Tilted') : (AR ? 'من أعلى' : 'From above');
+                this.innerHTML = (ydTopOn ? '↗ ' : '⬇ ') + '<span class="yd-l">' + tl + '</span>'; this.title = tl;
                 if (yard) yard.view(ydTopOn ? 'top' : 'angle');
             });
             document.getElementById('ydFull').addEventListener('click', function () { ydFull(!yd.classList.contains('full')); });
@@ -3718,7 +3757,11 @@ priceLine + '\n' +
             tmr = setTimeout(view === 'groups' ? buildGroups : (yard && !yd.hidden) ? function () { yard.match(ydMatch()); ydHits(); } : buildMap, 80);   // the 3D yard dims what the filters leave out
         })
             .observe(grid, { subtree: true, attributes: true, attributeFilter: ['style'] });
-        if (INV3D && ydCan()) { document.body.classList.add('inv3d'); setView('map', true); }   // 🧊 3D only: the yard is the stock view
+        if (INV3D && ydCan()) {   // 🧊 3D only: the yard is the stock view, right under the search
+            document.body.classList.add('inv3d');
+            var band = document.getElementById('controlBand'); if (band && band.parentNode) band.parentNode.insertBefore(yd, band.nextSibling);
+            setView('map', true);
+        }
         else setView(view);
     }
 
