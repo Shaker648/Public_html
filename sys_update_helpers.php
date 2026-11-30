@@ -1,7 +1,7 @@
 <?php
 /*
- * sys_update_helpers.php — «تحديث النظام»: the admin sends a system update to the people chosen (managers too,
- * never an admin). While it installs, their system shows «جاري تثبيت تحديث جديد» on every device for the minutes
+ * sys_update_helpers.php — «تحديث النظام»: the admin sends a system update to the people chosen (managers and
+ * admins too, the sender included). While it installs, their system shows «جاري تثبيت تحديث جديد» on every device for the minutes
  * the admin chose, then opens by itself and shows what is new.
  *
  *   now     → each person's install starts the moment they are in the system: an open app switches within half
@@ -73,8 +73,8 @@ function sys_update_create(PDO $pdo, array $userIds, int $minutes, ?string $star
     if (!in_array($minutes, SYSUP_MINUTES, true)) $minutes = 3;
     $ids = array_values(array_unique(array_filter(array_map('intval', $userIds))));
     if (!$ids) return 0;
-    // the people: active, never an admin — the system never closes for whoever sends the update
-    $people = $pdo->query("SELECT id, username FROM users WHERE active = 1 AND role <> 'admin' AND id IN (" . implode(',', $ids) . ")")->fetchAll(PDO::FETCH_KEY_PAIR);
+    // the people: anyone active the admin chose — admins too, the sender included (it opens by itself when its minutes end)
+    $people = $pdo->query("SELECT id, username FROM users WHERE active = 1 AND id IN (" . implode(',', $ids) . ")")->fetchAll(PDO::FETCH_KEY_PAIR);
     if (!$people) return 0;
     $now = $startAt === null || trim($startAt) === '';
     $ts = time();

@@ -159,8 +159,8 @@ if ($currentUser['role'] !== 'admin') {
 
 // Step 5c: «تحديث النظام» — while this person's update installs, only the install screen (sys_update.php); once it
 // is installed, «تم التحديث» and what is new, once. A location request, a mandatory message, a stopped system and a
-// stock check in progress (above) come first: the update waits for them. Never an admin (they send it).
-if ($currentUser['role'] !== 'admin' && is_file(__DIR__ . '/sys_update_helpers.php')) {
+// stock check in progress (above) come first: the update waits for them. Admins too, when the admin chose them.
+if (is_file(__DIR__ . '/sys_update_helpers.php')) {
     $__page = basename($_SERVER['SCRIPT_NAME'] ?? '');
     if (!in_array($__page, ['sys_update.php', 'logout.php', 'push_subscribe.php', 'loc_ping.php', 'must_read.php', 'transfer_lock.php', 'stock_check.php'], true)) {
         require_once __DIR__ . '/sys_update_helpers.php';

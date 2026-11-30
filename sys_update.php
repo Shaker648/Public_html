@@ -40,17 +40,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if (isset($_GET['json'])) {   // asked quietly by every open page (app.js)
     header('Content-Type: application/json; charset=utf-8');
     sys_update_scan($pdo);
-    $m = $isAdmin ? null : sys_update_mine($pdo, $uid);
+    $m = sys_update_mine($pdo, $uid);
     echo json_encode(['install' => $m && $m['state'] === 'install']);
     exit;
 }
 
 if (isset($_GET['selftest'])) {   // 🧪 the self-test after the install: real checks, shown raw on the screen
     header('Content-Type: application/json; charset=utf-8');
-    if (!$isAdmin && !sys_update_mine($pdo, $uid)) { echo json_encode(['ok' => false]); exit; }   // only with an update (or an admin's preview)
+    if (!$isAdmin && !sys_update_mine($pdo, $uid)) { echo json_encode(['ok' => false]); exit; }   // only with an update (or an admin: theirs, or the preview)
     if (isset($_GET['ping'])) { echo json_encode(['ok' => true, 'now' => (int)round(microtime(true) * 1000)]); exit; }   // a round trip, for the network check
     $r = sys_update_selftest($pdo);
-    $told = !$isAdmin && $r['bad'] ? sys_update_selftest_tell($pdo, $uid, (int)($_GET['id'] ?? 0), $r['bad']) : false;
+    $told = $r['bad'] ? sys_update_selftest_tell($pdo, $uid, (int)($_GET['id'] ?? 0), $r['bad']) : false;
     echo json_encode(['ok' => true, 'now' => (int)round(microtime(true) * 1000), 'warn' => count($r['bad']), 'told' => $told] + $r['pub']);   // no names: short codes only
     exit;
 }
@@ -60,7 +60,7 @@ if ($preview) {
     $row = ['id' => 0, 'title' => mb_substr(trim((string)($_GET['t'] ?? '')), 0, 120), 'notes' => mb_substr(trim((string)($_GET['n'] ?? '')), 0, 2000),
             'minutes' => max(1, (int)($_GET['m'] ?? 3)), 'state' => 'install', 'now_ts' => time(), 'started_ts' => time(), 'start_ts' => time()];
 } else {
-    $row = $isAdmin ? null : sys_update_mine($pdo, $uid, isset($_GET['ask']));
+    $row = sys_update_mine($pdo, $uid, isset($_GET['ask']));   // admins too, when the admin chose them
     if (!$row) { header('Location: dashboard.php?lang=' . $lang); exit; }   // nothing for this person (or already seen)
     if ($row['state'] === 'install' && $row['started_at'] === null) {          // their install starts now
         sys_update_start($pdo, $uid, (int)$row['id']);
