@@ -99,8 +99,8 @@ $EXPECTED = /*EXPECTED*/[
     'push_client.js' => 'c957bb62b5f9c54b2866224d99b3271f',
     'stock_check_extras.php' => '36efe402b621ea57dd42711fba447d0c',
     'yard3d.js' => '30c05435fae9e1266a61024608fd799f',
-    'sys_update.php' => '258882282cd805e2d8ab4938f1f015ee',
-    'sys_update_helpers.php' => '2e14af45d171170ae5462ee11a9d61ca',
+    'sys_update.php' => 'e9e4bb7137ba1652ab6235e0a0e0c9ea',
+    'sys_update_helpers.php' => 'bc86823df4e712e3c219f1243c58a0f6',
 ]/*/EXPECTED*/;
 
 $rows = [];

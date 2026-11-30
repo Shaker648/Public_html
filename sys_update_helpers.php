@@ -280,8 +280,9 @@ function sys_update_selftest(PDO $pdo): array
         }
         $lat = [];
         for ($i = 0; $i < 20; $i++) { $a = hrtime(true); $pdo->query('SELECT 1')->fetchColumn(); $lat[] = hrtime(true) - $a; }
+        $samples = array_map(fn($x) => round($x / 1e6, 3), $lat);   // in the order they ran, for the screen's graph
         sort($lat);
-        $pub['bench'] = ['n' => 20, 'p50' => round($lat[9] / 1e6, 3), 'p95' => round($lat[18] / 1e6, 3), 'max' => round($lat[19] / 1e6, 3)];
+        $pub['bench'] = ['n' => 20, 'p50' => round($lat[9] / 1e6, 3), 'p95' => round($lat[18] / 1e6, 3), 'max' => round($lat[19] / 1e6, 3), 'samples' => $samples];
     } catch (Throwable $e) { $add('🗄️ قاعدة البيانات لا تستجيب كما يجب', '🗄️ The database does not answer as it should'); }
     // ⚙️ PHP (the same extensions «فحص النظام» asks for)
     foreach (['pdo_mysql', 'openssl', 'mbstring', 'curl', 'json'] as $x) {

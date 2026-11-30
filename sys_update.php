@@ -4,7 +4,7 @@
  *
  *   ?ask=1         a scheduled update before its time: «ثبّت الآن» or «لاحقاً في موعده»
  *   (the gate)     the install: progress, the step it is at, the time left — the system opens by itself at the end
- *   then           🧪 «فحص النظام الذاتي»: the system checks itself, raw, as it runs (real checks) — once
+ *   then           🧪 «فحص النظام الذاتي»: about 30 seconds of the system checking itself, raw, as it runs (real checks) — once
  *   then           «تم تثبيت التحديث» and what is new → «ابدأ»
  *   GET ?selftest=1&id=   → the self-test's real results (sys_update_selftest); problems → the admins, once
  *   GET ?json=1    → {"install": true|false}   (app.js asks quietly while the system is open; it runs the scan too)
@@ -48,6 +48,7 @@ if (isset($_GET['json'])) {   // asked quietly by every open page (app.js)
 if (isset($_GET['selftest'])) {   // 🧪 the self-test after the install: real checks, shown raw on the screen
     header('Content-Type: application/json; charset=utf-8');
     if (!$isAdmin && !sys_update_mine($pdo, $uid)) { echo json_encode(['ok' => false]); exit; }   // only with an update (or an admin's preview)
+    if (isset($_GET['ping'])) { echo json_encode(['ok' => true, 'now' => (int)round(microtime(true) * 1000)]); exit; }   // a round trip, for the network check
     $r = sys_update_selftest($pdo);
     $told = !$isAdmin && $r['bad'] ? sys_update_selftest_tell($pdo, $uid, (int)($_GET['id'] ?? 0), $r['bad']) : false;
     echo json_encode(['ok' => true, 'now' => (int)round(microtime(true) * 1000), 'warn' => count($r['bad']), 'told' => $told] + $r['pub']);   // no names: short codes only
@@ -199,20 +200,24 @@ body.stx-on .f1s-fab,body.stx-on .bn2,body.stx-on #f1c-chat-bubble{display:none!
 <?php endif; ?>
 </div>
 <script>
-/* 🧪 «فحص النظام الذاتي» — after the install the system checks itself and shows it raw, as it runs: the server's
-   real checks (the files against their fingerprints, the database, PHP, storage, push — sys_update.php?selftest=1)
-   and this device's own (cores, graphics, storage, the network, the clock). Problems are counted as they are,
-   and the admins are told (the server does that, once per update). → a promise of close(), after the verdict. */
+/* 🧪 «فحص النظام الذاتي» — after the install the system checks itself for about 30 seconds and shows it raw, as it
+   runs: the server's real checks (the files against their fingerprints, the database, PHP, storage, push —
+   sys_update.php?selftest=1), real round trips to the server, and this device's own (cores, graphics, storage, its
+   cache, the clock, its speed). Each stage has its share of the 30 seconds and the lines in it share that time, so
+   it ends on time on any phone. Problems are counted as they are, and the admins are told (the server does that,
+   once per update). → a promise of close(), once the verdict has been read. */
 window.F1SelfTest = function (o) {
-    const AR = !!o.ar, RM = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const sleep = ms => new Promise(r => setTimeout(r, RM ? Math.min(ms, 10) : ms));
+    const AR = !!o.ar, TOTAL = 30000;
+    const ENDS = [3200, 14500, 19500, 22500, 25000, 27000, 29200, 30000];   // where each stage ends on the clock (ms)
+    const STG = ['boot', 'integrity', 'database', 'runtime', 'storage', 'network', 'benchmark', 'seal'];
+    const wait = ms => new Promise(r => setTimeout(r, ms));
     const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const sp = (cl, t) => '<span class="' + cl + '">' + esc(t) + '</span>';
     const K = t => sp('k', t), F = t => sp('fn', t), S = t => sp('s', t), N = t => sp('n', t), A = t => sp('a', t), C = t => sp('c', t), T = t => sp('t', t), WT = t => sp('w', t), OT = t => sp('ok', t);
     const OK = OT('✓'), BAD = WT('⚠');
     const kb = b => b >= 1048576 ? (b / 1048576).toFixed(1) + 'M' : (b / 1024).toFixed(1) + 'K';
     const mb = b => b >= 1073741824 ? (b / 1073741824).toFixed(1) + 'GB' : (b / 1048576).toFixed(1) + 'MB';
-    const t0 = performance.now();
+    const t0 = performance.now(), el = () => performance.now() - t0;
 
     const root = document.createElement('div');
     root.className = 'stx'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', AR ? 'فحص النظام الذاتي' : 'System self-test');
@@ -242,9 +247,9 @@ window.F1SelfTest = function (o) {
         '    ' + K('for ') + 't ' + K('in ') + T('REQUIRED_TABLES') + ' { db.' + F('probe') + '(t)?; }',
         '    sys.' + F('php') + '().' + F('require') + '([' + S('"pdo_mysql"') + ', ' + S('"openssl"') + ', ' + S('"mbstring"') + ', ' + S('"curl"') + '])?;',
         '    sys.' + F('fs') + '().' + F('writable') + '([' + S('"car_images"') + ', ' + S('"check_photos"') + '])?;',
-        '    sys.' + F('clock') + '().' + F('drift') + '(client).' + F('within') + '(' + N('120') + '.' + F('s') + '())?;',
+        '    ' + K('for ') + 'seq ' + K('in ') + N('1') + '..=' + N('4') + ' { net.' + F('ping') + '(server, seq)?; } sys.' + F('clock') + '().' + F('drift') + '()?;',
         '    bench::' + F('db') + '(&amp;db, n = ' + N('20') + ').' + F('p95') + '(lt = ' + N('25') + '.' + F('ms') + '());',
-        '    bench::' + F('cpu') + '(&amp;[md5, sha1], ' + N('6') + '.' + F('MB') + ');',
+        '    bench::' + F('cpu') + '(&amp;[md5, sha1, sha256], ' + N('6') + '.' + F('MB') + '); bench::' + F('js') + '(' + N('5_000_000') + ');',
         '    ' + T('Report') + '::' + F('seal') + '(' + F('sha1') + '(results))',
         '}'
     ];
@@ -261,42 +266,52 @@ window.F1SelfTest = function (o) {
     const logEl = $('stxLog'); let traces = 0;
     function out(h) {
         const d = document.createElement('div'); d.className = 'ln';
-        d.innerHTML = '<span class="ts">[' + ((performance.now() - t0) / 1000).toFixed(3).padStart(6, ' ') + ']</span> ' + h;
+        d.innerHTML = '<span class="ts">[' + (el() / 1000).toFixed(3).padStart(6, ' ') + ']</span> ' + h;
         logEl.appendChild(d); traces++;
         while (logEl.children.length > 160) logEl.removeChild(logEl.firstChild);
         logEl.scrollTop = logEl.scrollHeight;
         return d;
     }
     const add = (d, h) => { d.insertAdjacentHTML('beforeend', ' ' + h); logEl.scrollTop = logEl.scrollHeight; };
-    async function spin(d, ms, until) {   // a step that takes a moment: ⠋⠙⠹… (until: stop as soon as it is there)
-        const fr = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏', e = document.createElement('span'); e.className = 'a'; d.appendChild(e);
-        let stop = false; if (until) until.then(() => { stop = true; });
-        const end = performance.now() + (RM ? 10 : ms); let i = 0;
-        while (!stop && performance.now() < end) { e.textContent = ' ' + fr[i++ % fr.length]; await new Promise(r => setTimeout(r, 70)); }
-        e.remove();
-    }
     function hex(h, off) {   // the raw bytes of a fingerprint
         const by = h.match(/../g) || [];
         const asc = by.map(x => { const v = parseInt(x, 16); return v >= 32 && v < 127 ? String.fromCharCode(v) : '.'; }).join('');
         out('  ' + sp('hx', '0x' + off.toString(16).padStart(4, '0')) + ' ' + C(by.join(' ')) + ' ' + C('|' + asc + '|'));
     }
 
-    /* the counters, the progress, the clock, the trace rate */
+    /* the counters */
     let P = 0, W = 0, I = 0;
     const kpi = () => { $('stxP').textContent = P; $('stxW').textContent = W; $('stxI').textContent = I; $('stxN').textContent = P + W + I; };
     const pass = () => { P++; kpi(); }, warn = () => { W++; kpi(); }, info = () => { I++; kpi(); };
-    const STG = ['boot', 'integrity', 'database', 'runtime', 'storage', 'network', 'benchmark', 'seal'], WGT = [6, 40, 14, 10, 6, 8, 10, 6];
-    function prog(i, f) {
-        const pct = Math.min(100, Math.round(WGT.slice(0, i).reduce((x, y) => x + y, 0) + WGT[i] * Math.max(0, Math.min(1, f))));
+
+    /* the pacing: each stage ends at its time on the clock; the steps left in it share the time left */
+    let stg = 0, stEnd = 0, stLeft = 1, sealed = false;
+    function stage(i, steps) { stg = i; stEnd = ENDS[i]; stLeft = Math.max(1, steps); $('stxStg').textContent = 'stage ' + (i + 1) + '/' + STG.length + ' · ' + STG[i]; }
+    function share() { const d = Math.max(30, (stEnd - el()) / stLeft); stLeft = Math.max(1, stLeft - 1); return d; }
+    const step = () => wait(share() * (0.6 + Math.random() * 0.8));
+    async function spin(d, ms, until) {   // a step that takes a moment: ⠋⠙⠹… (until: stop as soon as it is there)
+        const fr = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏', e = document.createElement('span'); e.className = 'a'; d.appendChild(e);
+        let stop = false; if (until) until.then(() => { stop = true; });
+        const end = performance.now() + ms; let i = 0;
+        while (!stop && performance.now() < end) { e.textContent = ' ' + fr[i++ % fr.length]; await wait(70); }
+        e.remove();
+    }
+    const work = d => spin(d, share() * (0.75 + Math.random() * 0.5));
+
+    /* the clock, the progress bar, the trace rate */
+    let alive = true, lastPct = -1;
+    function bar(pct) {
         const on = Math.round(pct / 100 * 24);
         $('stxBar').textContent = '[' + '█'.repeat(on) + '░'.repeat(24 - on) + ']'; $('stxPct').textContent = pct + '%';
     }
-    function stage(i) { $('stxStg').textContent = 'stage ' + (i + 1) + '/' + STG.length + ' · ' + STG[i]; prog(i, 0); }
-    let alive = true;
     (function frame() {
         if (!alive) return;
-        const e = performance.now() - t0, p2 = x => String(x).padStart(2, '0');
+        const e = el(), p2 = x => String(x).padStart(2, '0');
         $('stxClk').textContent = p2(Math.floor(e / 60000)) + ':' + p2(Math.floor(e / 1000) % 60) + '.' + String(Math.floor(e % 1000)).padStart(3, '0');
+        if (!sealed) {   // the bar follows the clock, but never runs ahead of the stage it is in
+            const pct = Math.floor(Math.min(ENDS[stg], Math.max(stg ? ENDS[stg - 1] : 0, e)) / TOTAL * 100);
+            if (pct !== lastPct) { lastPct = pct; bar(pct); }
+        }
         requestAnimationFrame(frame);
     })();
     const spk = [], cv = $('stxSpk'), cx = cv.getContext ? cv.getContext('2d') : null;
@@ -312,28 +327,26 @@ window.F1SelfTest = function (o) {
     }, 250);
 
     /* the server's checks, asked for at once */
+    const Q = 'sys_update.php?selftest=1&id=' + (o.id || 0) + '&lang=' + (AR ? 'ar' : 'en'), H = { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } };
     let rtt = 0, recvAt = 0, got = false;
     const tq = performance.now();
-    const ask = fetch('sys_update.php?selftest=1&id=' + (o.id || 0) + '&lang=' + (AR ? 'ar' : 'en'), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
-        .then(r => r.json()).then(j => { rtt = performance.now() - tq; recvAt = Date.now(); return j && j.ok ? j : null; }).catch(() => null);
-    const srv = Promise.race([ask, new Promise(r => setTimeout(() => r(null), 10000))]).then(j => { got = true; return j; });
+    const ask = fetch(Q, H).then(r => r.json()).then(j => { rtt = performance.now() - tq; recvAt = Date.now(); return j && j.ok ? j : null; }).catch(() => null);
+    const srv = Promise.race([ask, wait(10000).then(() => null)]).then(j => { got = true; return j; });
     async function server(line) {   // waits for the server's answer, if it is not here yet
-        if (got) return srv;
-        await spin(out(line), 10500, srv); return srv;
+        if (!got) await spin(out(line), 10500, srv);
+        return srv;
     }
 
     async function run() {
-        /* 1 · boot */
-        stage(0); code(1);
-        out(C('$') + ' f1c-selftest ' + A('--deep --verify=all --report=admin'));
-        await sleep(300);
-        out('selftest: runtime ' + N('4.2.0') + ' up · ' + (o.id ? 'update ' + N('#' + o.id) : 'preview') + (o.title ? ' · ' + S('"') + '<bdi class="s">' + esc(o.title) + '</bdi>' + S('"') : ''));
-        await sleep(170); code(2);
+        /* 1 · boot: this device */
+        stage(0, 9); code(1);
+        out(C('$') + ' f1c-selftest ' + A('--deep --verify=all --report=admin')); await step();
+        out('selftest: runtime ' + N('4.2.0') + ' up · ' + (o.id ? 'update ' + N('#' + o.id) : 'preview') + (o.title ? ' · ' + S('"') + '<bdi class="s">' + esc(o.title) + '</bdi>' + S('"') : '')); await step();
+        code(2);
         const nv = navigator, cn = nv.connection || {};
-        out('dev: cpu.cores=' + N(nv.hardwareConcurrency || '?') + ' mem=' + N(nv.deviceMemory ? nv.deviceMemory + 'GB' : 'n/a') + ' dpr=' + N((window.devicePixelRatio || 1).toFixed(2)) + ' screen=' + N(screen.width + 'x' + screen.height)); info();
-        await sleep(140);
-        out('dev: net=' + S(cn.effectiveType || (nv.onLine ? 'online' : 'offline')) + (cn.downlink ? ' downlink=' + N(cn.downlink + 'Mb/s') : '') + (cn.rtt ? ' rtt~' + N(cn.rtt + 'ms') : '') + ' lang=' + S(nv.language || '?')); info();
-        await sleep(140);
+        out('dev: cpu.cores=' + N(nv.hardwareConcurrency || '?') + ' mem=' + N(nv.deviceMemory ? nv.deviceMemory + 'GB' : 'n/a') + ' dpr=' + N((window.devicePixelRatio || 1).toFixed(2)) + ' screen=' + N(screen.width + 'x' + screen.height)); info(); await step();
+        out('dev: net=' + S(cn.effectiveType || (nv.onLine ? 'online' : 'offline')) + (cn.downlink ? ' downlink=' + N(cn.downlink + 'Mb/s') : '') + (cn.rtt ? ' rtt~' + N(cn.rtt + 'ms') : '') + ' lang=' + S(nv.language || '?')); info(); await step();
+        let d = out('dev: gpu probe');
         let gpu = 'n/a', gl2 = false;
         try {
             const cvs = document.createElement('canvas'), g = cvs.getContext('webgl2') || cvs.getContext('webgl');
@@ -343,111 +356,133 @@ window.F1SelfTest = function (o) {
                 const l = g.getExtension('WEBGL_lose_context'); if (l) l.loseContext();
             }
         } catch (e) {}
-        out('dev: gpu=' + S(gpu.slice(0, 60)) + ' webgl2=' + (gl2 ? OK : C('no'))); info();
-        await sleep(140);
+        await work(d); add(d, '→ ' + S(gpu.slice(0, 60)) + ' webgl2=' + (gl2 ? OK : C('no'))); info();
         const pwa = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || nv.standalone;
-        out('dev: sw=' + S(nv.serviceWorker && nv.serviceWorker.controller ? 'active' : 'none') + ' app=' + S(pwa ? 'standalone' : 'browser') + ' notify=' + S(window.Notification ? Notification.permission : 'n/a')); info();
+        out('dev: sw=' + S(nv.serviceWorker && nv.serviceWorker.controller ? 'active' : 'none') + ' app=' + S(pwa ? 'standalone' : 'browser') + ' notify=' + S(window.Notification ? Notification.permission : 'n/a')); info(); await step();
+        let tz = '?'; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '?'; } catch (e) {}
+        out('dev: touch=' + N(nv.maxTouchPoints || 0) + ' color=' + N((screen.colorDepth || 24) + 'bit') + ' tz=' + S(tz)); info(); await step();
+        const pn = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
+        if (pn) { const f = x => N(Math.max(0, x || 0).toFixed(1)); out('nav: dns=' + f(pn.domainLookupEnd - pn.domainLookupStart) + ' tcp=' + f(pn.connectEnd - pn.connectStart) + ' ttfb=' + f(pn.responseStart - pn.requestStart) + ' dom=' + f(pn.domInteractive) + C(' ms')); info(); }
+        await step();
         let ls = false; try { localStorage.setItem('f1cST', '1'); localStorage.removeItem('f1cST'); ls = true; } catch (e) {}
-        let est = null; try { if (nv.storage && nv.storage.estimate) est = await Promise.race([nv.storage.estimate(), sleep(500).then(() => null)]); } catch (e) {}
-        await sleep(120);
-        out('dev: storage.local=' + (ls ? OK : C('blocked')) + (est && est.quota ? ' quota=' + N(mb(est.quota)) + ' used=' + N(mb(est.usage || 0)) : '')); if (ls) pass(); else info();
-        prog(0, 1);
+        d = out('dev: storage probe');
+        let est = null; try { if (nv.storage && nv.storage.estimate) est = await Promise.race([nv.storage.estimate(), wait(600).then(() => null)]); } catch (e) {}
+        await work(d); add(d, '→ local=' + (ls ? OK : C('blocked')) + (est && est.quota ? ' quota=' + N(mb(est.quota)) + ' used=' + N(mb(est.usage || 0)) : '')); if (ls) pass(); else info();
 
         /* 2 · integrity: every file against its fingerprint */
-        stage(1); code(3);
+        stage(1, 4); code(3);
         const j = await server('integrity: ' + C('fetching manifest from server'));
-        if (j && j.files && j.files.length) {
-            out('integrity: manifest ' + S('EXPECTED') + ' · ' + N(j.files.length) + ' modules · sig=' + A(j.sig || '—'));
-            await sleep(220);
-            for (let i = 0; i < j.files.length; i++) {
-                const f = j.files[i];
+        const files = (j && j.files) || [];
+        if (files.length) {
+            stLeft = files.length + 3;
+            out('integrity: manifest ' + S('EXPECTED') + ' · ' + N(files.length) + ' modules · sig=' + A(j.sig || '—')); await step();
+            for (let i = 0; i < files.length; i++) {
+                const f = files[i];
                 code(3 + (i % 3));
                 out('  verify ' + A('mod:0x' + f[0]) + ' md5=' + N(f[1] ? f[1].slice(0, 12) : '—'.repeat(4)) + ' ' + C(kb(f[3])) + ' ' + (f[2] ? OK : BAD + ' ' + WT(f[1] ? 'mismatch' : 'missing')));
                 if (f[2]) pass(); else warn();
-                if (i % 7 === 3 && f[1]) hex(f[1], i * 16);
-                prog(1, (i + 1) / j.files.length);
-                await sleep(42 + (i % 5) * 11);
+                if (i % 3 === 1 && f[1]) { await wait(60); hex(f[1], i * 16); }
+                await step();
             }
-            const bad = j.files.filter(f => !f[2]).length;
-            out('integrity: ' + N((j.files.length - bad) + '/' + j.files.length) + ' modules verified · ' + (bad ? WT(bad + ' mismatch') : OT('0 mismatches')));
-            out(C('{"manifest":{"modules":') + N(j.files.length) + C(',"mismatch":') + N(bad) + C(',"sig":"') + A(j.sig || '') + C('"}}'));
-        } else { out('integrity: ' + WT('manifest unavailable') + ' ' + C('(server did not answer)')); warn(); }
-        prog(1, 1);
+            const bad = files.filter(f => !f[2]).length;
+            out('integrity: ' + N((files.length - bad) + '/' + files.length) + ' modules verified · ' + (bad ? WT(bad + ' mismatch') : OT('0 mismatches'))); await step();
+            out(C('{"manifest":{"modules":') + N(files.length) + C(',"mismatch":') + N(bad) + C(',"sig":"') + A(j.sig || '') + C('"}}')); await step();
+        } else { out('integrity: ' + WT('manifest unavailable') + ' ' + C('(server did not answer)')); warn(); await step(); }
 
         /* 3 · database */
-        stage(2); code(7);
-        let d = out('db: connect ' + S('pdo_mysql') + ' ' + C('t/o=800ms'));
-        await spin(d, 420);
+        stage(2, 4 + (j && j.tables ? j.tables.length : 0)); code(7);
+        d = out('db: connect ' + S('pdo_mysql') + ' ' + C('t/o=800ms')); await work(d);
         if (j && j.db != null) { add(d, OK); pass(); } else { add(d, BAD + ' ' + WT('no answer')); warn(); }
-        await sleep(120); code(8);
-        if (j && j.db != null) out('db: ' + K('SELECT ') + N('1') + C(' /* ping */') + ' → 1 row in ' + N(j.db.toFixed(3) + 'ms') + ' ' + (j.db < 50 ? OK : WT('slow')));
-        await sleep(160); code(9);
+        code(8);
+        if (j && j.db != null) { out('db: ' + K('SELECT ') + N('1') + C(' /* ping */') + ' → 1 row ' + N((+j.db).toFixed(3) + 'ms') + ' ' + (j.db < 50 ? OK : WT('slow'))); await step(); }
+        code(9);
         if (j && j.tables) {
-            out('db: schema ' + N(j.ntables) + ' tables · probe ' + N(j.tables.length) + ' required');
-            for (let i = 0; i < j.tables.length; i++) {
-                const t = j.tables[i];
-                out('  probe ' + A('tbl:0x' + t[0]) + ' ' + K('SELECT ') + N('1') + K(' LIMIT ') + N('1') + ' ' + N((+t[2]).toFixed(3) + 'ms') + ' ' + (t[1] ? OK : BAD + ' ' + WT('unavailable')));
-                if (t[1]) pass(); else warn();
-                prog(2, (i + 1) / j.tables.length);
-                await sleep(85);
+            out('db: schema ' + N(j.ntables) + ' tables · probe ' + N(j.tables.length) + ' required'); await step();
+            for (const t of j.tables) {
+                d = out('  probe ' + A('tbl:0x' + t[0]) + ' ' + K('SELECT ') + N('1') + K(' LIMIT ') + N('1')); await work(d);
+                add(d, N((+t[2]).toFixed(3) + 'ms') + ' ' + (t[1] ? OK : BAD + ' ' + WT('unavailable'))); if (t[1]) pass(); else warn();
             }
+            out(C('{"db":{"ping_ms":') + N(j.db) + C(',"tables":') + N(j.ntables) + C(',"required":') + N(j.tables.length) + C(',"ok":') + N(j.tables.filter(t => t[1]).length) + C('}}')); await step();
         }
-        prog(2, 1);
 
         /* 4 · runtime */
-        stage(3); code(10);
+        stage(3, (j && j.ext ? j.ext.length : 0) + 2); code(10);
         if (j && j.ext) {
-            d = out('php: ext');
-            for (const x of j.ext) { add(d, S(x[0]) + (x[1] ? OK : BAD)); if (x[1]) pass(); else warn(); await sleep(90); }
-            await sleep(120);
-            out('php: session=' + (j.sess ? OT('active') : C('none')) + ' tz=' + S(j.tz || '?')); if (j.sess) pass(); else info();
-        } else { out('php: ' + WT('runtime report unavailable')); warn(); }
-        prog(3, 1);
+            for (const x of j.ext) { d = out('php: ext ' + S((x[0] + ' ').padEnd(12, '.'))); await work(d); add(d, x[1] ? OK + ' ' + C('loaded') : BAD + ' ' + WT('missing')); if (x[1]) pass(); else warn(); }
+            out('php: session=' + (j.sess ? OT('active') : C('none')) + ' tz=' + S(j.tz || '?')); if (j.sess) pass(); else info(); await step();
+            out(C('{"php":{"ext":"') + N(j.ext.filter(x => x[1]).length + '/' + j.ext.length) + C('","session":') + N(j.sess ? 'true' : 'false') + C(',"tz":"') + S(j.tz || '') + C('"}}')); await step();
+        } else { out('php: ' + WT('runtime report unavailable')); warn(); await step(); }
 
-        /* 5 · storage */
-        stage(4); code(11);
-        if (j && j.fs) for (const v of j.fs) { d = out('fs: probe ' + A('vol:0x' + v[0]) + ' mode=' + S(v[1] ? 'rw' : 'ro')); await spin(d, 260); add(d, v[1] ? OK : BAD + ' ' + WT('read-only')); if (v[1]) pass(); else warn(); }
-        prog(4, 1);
+        /* 5 · storage: the server's photo folders, this device's storage */
+        stage(4, (j && j.fs ? j.fs.length : 0) + 3); code(11);
+        if (j && j.fs) for (const v of j.fs) { d = out('fs: probe ' + A('vol:0x' + v[0]) + ' mode=' + S(v[1] ? 'rw' : 'ro')); await work(d); add(d, v[1] ? OK : BAD + ' ' + WT('read-only')); if (v[1]) pass(); else warn(); }
+        let lsn = 0; try { lsn = localStorage.length; } catch (e) {}
+        out('dev: localStorage keys=' + N(lsn) + ' ' + (ls ? OK : C('blocked'))); info(); await step();
+        let cs = null;
+        try { if (window.caches) cs = await Promise.race([caches.keys().then(async ks => { let n = 0; for (const k of ks) n += (await (await caches.open(k)).keys()).length; return [ks.length, n]; }), wait(1500).then(() => null)]); } catch (e) {}
+        out('dev: cache stores=' + N(cs ? cs[0] : 0) + ' entries=' + N(cs ? cs[1] : 0) + ' ' + (cs ? OK : C('n/a'))); info(); await step();
+        out('dev: indexedDB=' + (window.indexedDB ? OK : C('n/a'))); info(); await step();
 
-        /* 6 · network */
-        stage(5); code(12);
-        if (j) {
-            out('net: round-trip client⇄server ' + N(rtt.toFixed(1) + 'ms') + ' ' + OK); pass();
-            await sleep(150);
-            const drift = (recvAt - rtt / 2 - j.now) / 1000;
-            out('clock: drift=' + N((drift >= 0 ? '+' : '') + drift.toFixed(2) + 's') + ' ' + (Math.abs(drift) < 120 ? OK : WT('device clock is off'))); info();
-            await sleep(150);
-            out('push: vapid=' + (j.push ? OK : C('pending')) + ' device=' + S(window.Notification ? Notification.permission : 'n/a')); info();
+        /* 6 · network: real round trips to the server, the clock, push */
+        stage(5, 7); code(12);
+        const rts = [];
+        for (let i = 1; i <= 4; i++) {
+            const a0 = performance.now(); let r = null;
+            try { r = await Promise.race([fetch(Q + '&ping=' + i, H).then(x => x.json()), wait(4000).then(() => null)]); } catch (e) {}
+            const rt = performance.now() - a0;
+            if (r && r.ok) { rts.push(rt); out('net: reply from server seq=' + N(i) + ' time=' + N(rt.toFixed(1) + 'ms') + ' ' + OK); pass(); }
+            else { out('net: seq=' + N(i) + ' ' + WT('timeout')); info(); }
+            await step();
+        }
+        if (rts.length) {
+            const avg = rts.reduce((x, y) => x + y, 0) / rts.length, jit = rts.length > 1 ? rts.slice(1).reduce((x, y, k) => x + Math.abs(y - rts[k]), 0) / (rts.length - 1) : 0;
+            out('net: ' + N(4) + ' sent · ' + N(rts.length) + ' received · avg=' + N(avg.toFixed(1) + 'ms') + ' jitter=' + N(jit.toFixed(1) + 'ms')); info();
         } else { out('net: ' + WT('server unreachable')); warn(); }
-        prog(5, 1);
+        await step();
+        if (j) {
+            const drift = (recvAt - rtt / 2 - j.now) / 1000;
+            out('clock: drift=' + N((drift >= 0 ? '+' : '') + drift.toFixed(2) + 's') + ' ' + (Math.abs(drift) < 120 ? OK : WT('device clock is off'))); info(); await step();
+            out('push: vapid=' + (j.push ? OK : C('pending')) + ' device=' + S(window.Notification ? Notification.permission : 'n/a')); info(); await step();
+        }
 
         /* 7 · benchmarks: the database, the server's CPU, this device */
-        stage(6); code(13);
-        if (j && j.bench) { d = out('bench.db  n=' + N(j.bench.n)); await spin(d, 380); add(d, 'p50=' + N(j.bench.p50.toFixed(2) + 'ms') + ' p95=' + N(j.bench.p95.toFixed(2) + 'ms') + ' ' + (j.bench.p95 < 25 ? OK : WT('slow'))); info(); }
-        await sleep(120); code(14);
-        if (j && j.cpu) { const rate = j.cpu.ms > 0 ? Math.round(j.cpu.mb / (j.cpu.ms / 1000)) : 0; out('bench.cpu md5+sha1 ' + N(j.cpu.mb + 'MB') + ' ' + N((+j.cpu.ms).toFixed(1) + 'ms') + ' ' + N(rate + 'MB/s') + ' ' + OK); info(); }
+        stage(6, 5); code(13);
+        if (j && j.bench) {
+            const sm = j.bench.samples || [], mx = Math.max(0.001, ...sm), bl = '▁▂▃▄▅▆▇█';
+            d = out('bench.db n=' + N(j.bench.n) + ' ' + A(sm.map(v => bl[Math.min(7, Math.floor(v / mx * 7.999))]).join(''))); await work(d); add(d, OK); info();
+            out('bench.db p50=' + N((+j.bench.p50).toFixed(2) + 'ms') + ' p95=' + N((+j.bench.p95).toFixed(2) + 'ms') + ' max=' + N((+j.bench.max).toFixed(2) + 'ms') + ' ' + (j.bench.p95 < 25 ? OK : WT('slow'))); await step();
+        }
+        code(14);
+        if (j && j.cpu) {
+            const rate = j.cpu.ms > 0 ? Math.round(j.cpu.mb / (j.cpu.ms / 1000)) : 0;
+            d = out('bench.cpu md5+sha1 ' + N(j.cpu.mb + 'MB')); await work(d); add(d, N((+j.cpu.ms).toFixed(1) + 'ms') + ' ' + N(rate + 'MB/s') + ' ' + OK); info();
+        }
         try {
             if (window.crypto && crypto.subtle) {
                 d = out('bench.dev sha256 ' + N('4MB'));
                 const b0 = performance.now(); await crypto.subtle.digest('SHA-256', new Uint8Array(4 << 20)); const bt = performance.now() - b0;
-                await spin(d, 260); add(d, N(bt.toFixed(1) + 'ms') + ' ' + N(Math.round(4 / (bt / 1000 || 1)) + 'MB/s') + ' ' + OK); info();
+                await work(d); add(d, N(bt.toFixed(1) + 'ms') + ' ' + N(Math.round(4 / (bt / 1000 || 1)) + 'MB/s') + ' ' + OK); info();
             }
         } catch (e) {}
-        prog(6, 1);
+        d = out('bench.js ' + N('5M') + ' ops');
+        const b1 = performance.now(); let acc = 0x811c9dc5;
+        for (let i = 0; i < 5e6; i++) acc = Math.imul(acc ^ i, 16777619) >>> 0;
+        const bt1 = performance.now() - b1;
+        await work(d); add(d, N(bt1.toFixed(1) + 'ms') + ' ' + N(Math.round(5 / (bt1 / 1000 || 1)) + 'M/s') + ' ' + C('chk=' + acc.toString(16)) + ' ' + OK); info();
 
         /* 8 · seal */
-        stage(7); code(15);
+        stage(7, 2); code(15);
         let sig = '';
-        const raw = JSON.stringify([P, W, I, j && j.sig, j && j.files && j.files.length, Date.now()]);
+        const raw = JSON.stringify([P, W, I, j && j.sig, files.length, rts, Date.now()]);
         try { const hb = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(raw)); sig = [...new Uint8Array(hb)].map(b => b.toString(16).padStart(2, '0')).join(''); }
         catch (e) { let h = 2166136261; for (let i = 0; i < raw.length; i++) { h ^= raw.charCodeAt(i); h = Math.imul(h, 16777619); } sig = (h >>> 0).toString(16).padStart(8, '0'); }
-        d = out('report: sealing ' + N(P + W + I) + ' results'); await spin(d, 380); add(d, OK);
-        out('report: sha1=' + A(sig.slice(0, 32)));
-        await sleep(150); code(16);
-        const secs = ((performance.now() - t0) / 1000).toFixed(1);
+        d = out('report: sealing ' + N(P + W + I) + ' results'); await work(d); add(d, OK);
+        out('report: sha1=' + A(sig.slice(0, 32))); await step();
+        code(16);
+        const secs = (el() / 1000).toFixed(1);
         out('selftest: ' + N(P + W + I) + ' checks · ' + OT(P + ' pass') + ' · ' + (W ? WT(W + ' warn') : C('0 warn')) + ' · ' + N(I + ' info') + ' · ' + N(secs + 's'));
-        prog(7, 1);
-        await sleep(350);
+        sealed = true; bar(100);
+        await wait(400);
 
         /* the verdict */
         const good = !W, v = $('stxV');
@@ -462,12 +497,12 @@ window.F1SelfTest = function (o) {
         requestAnimationFrame(() => v.classList.add('on'));
         try { if (window.F1App && F1App.sound) F1App.sound(good ? 'ok' : 'msg'); } catch (e) {}
         try { if (navigator.vibrate) navigator.vibrate(good ? [70, 50, 70] : [220]); } catch (e) {}
-        await new Promise(r => setTimeout(r, RM ? 1800 : 2700));   // the verdict stays long enough to read
+        await wait(3000);   // the verdict stays long enough to read
     }
     const finish = () => { alive = false; clearInterval(rateT); return function close() { root.classList.add('out'); document.body.classList.remove('stx-on'); setTimeout(() => root.remove(), 380); }; };
     return new Promise(res => {   // whatever happens, it never keeps anyone on this screen
         run().then(() => res(finish()), e => { try { console.error(e); } catch (e2) {} res(finish()); });
-        setTimeout(() => res(finish()), 45000);
+        setTimeout(() => res(finish()), 75000);
     });
 };
 </script>
