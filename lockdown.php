@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 echo json_encode(['ok' => $pid > 0, 'error' => $pid ? '' : 'busy']); exit;
             case 'upd_create':   // 📲 «تحديث النظام»: now, or at a time the admin chose
                 if (!$isAdmin || !function_exists('sys_update_create')) break;
-                $id = sys_update_create($pdo, (array)($in['uids'] ?? []), (int)($in['minutes'] ?? 3), ($in['when'] ?? '') === 'later' ? (string)($in['at'] ?? '') : null,
+                $id = sys_update_create($pdo, (array)($in['devs'] ?? []), (int)($in['minutes'] ?? 3), ($in['when'] ?? '') === 'later' ? (string)($in['at'] ?? '') : null,
                                         (string)($in['title'] ?? ''), (string)($in['notes'] ?? ''), $me, isset($in['tz']) && is_numeric($in['tz']) ? (int)$in['tz'] : null);
                 echo json_encode(['ok' => $id > 0, 'id' => $id, 'error' => $id === -1 ? 'time' : ($id ? '' : 'nobody')]); exit;
             case 'upd_cancel':
@@ -105,10 +105,10 @@ $active = $pdo->query("SELECT l.*, u.username, TIMESTAMPDIFF(SECOND, l.locked_at
 $lockedIds = array_map('intval', array_column($active, 'user_id'));
 $history = $pdo->query("SELECT l.*, u.username FROM user_locks l JOIN users u ON u.id = l.user_id WHERE l.unlocked_at IS NOT NULL ORDER BY l.locked_at DESC LIMIT 20")->fetchAll(PDO::FETCH_ASSOC);
 /* 📲 «تحديث النظام» (admins): the last updates person by person, and how many devices each person has */
-$upd = []; $devN = [];
+$upd = []; $devN = []; $myDev = function_exists('sys_update_dev') ? sys_update_dev() : '';
 if ($isAdmin && function_exists('sys_update_recent')) {
     try { $upd = sys_update_recent($pdo); } catch (Throwable $e) { error_log('lockdown upd: ' . $e->getMessage()); }
-    try { foreach ($pdo->query("SELECT user_id, COUNT(*) n FROM user_devices WHERE revoked = 0 GROUP BY user_id") as $r) $devN[(int)$r['user_id']] = (int)$r['n']; } catch (Throwable $e) {}
+    $devN = sys_update_devices($pdo);   // each person's devices still signed in, the latest first — the update is chosen device by device
 }
 $updLive = count(array_filter($upd, fn($u) => in_array($u['status'], ['scheduled', 'running'], true)));
 $suWhen = function (int $ts) use ($ar, $lang): string {   // «اليوم / غداً / يوم … الساعة …»
@@ -302,6 +302,13 @@ window.addEventListener('error', function (e) {
 .su-m button.on{background:linear-gradient(90deg,#0ea5e9,#6366f1);border-color:transparent;color:#fff}
 .su-p{height:auto;min-height:40px;padding:5px 13px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--txt);font:inherit;font-size:13px;font-weight:800;cursor:pointer;text-align:start;line-height:1.35}
 .su-p small{display:block;font-size:11px;color:var(--mut);font-weight:700}
+.su-ppl{display:grid;gap:8px}
+.su-pp{padding:9px 10px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.02)}
+.su-ph{display:block;width:100%;padding:2px 2px 6px;border:0;background:none;color:var(--txt);font:inherit;font-size:14px;font-weight:900;text-align:start;cursor:pointer}
+.su-ph small{display:inline;margin-inline-start:6px;font-size:11.5px;color:var(--mut);font-weight:700}
+.su-dl{display:flex;flex-wrap:wrap;gap:6px}
+.su-none{font-size:12px;color:var(--mut);font-weight:700;padding:4px 2px}
+.su-me{font-size:11px;color:#fde68a}.su-p.on .su-me{color:#fef9c3}
 .su-p.on{background:linear-gradient(90deg,#0369a1,#4338ca);border-color:transparent;color:#fff}.su-p.on small{color:#e0f2fe}
 .su-in{min-height:0;height:46px}
 .su-go{background:linear-gradient(90deg,#0ea5e9,#6366f1)}
@@ -520,8 +527,8 @@ window.addEventListener('error', function (e) {
     <div id="suPanel" class="su-tab" hidden>
     <section class="nf-card">
         <h2>📲 <?= $ar ? 'تثبيت تحديث جديد' : 'Install a new update' ?></h2>
-        <p class="nf-note"><?= $ar ? 'على كل أجهزة من تختارهم يظهر «جاري تثبيت تحديث جديد» طوال المدة التي تحددها، ثم يفتح النظام وحده ويرون ما الجديد. من لا يستخدم النظام وقتها يُثبَّت عنده عندما يفتحه. من عنده جرد أو إيقاف أو رسالة إلزامية يُثبَّت عنده بعد انتهائها. يمكنك اختيار الأدمن ونفسك أيضاً — يفتح النظام وحده عند انتهاء المدة.'
-                                   : 'On every device of the people you choose, «installing a new update» shows for the minutes you set; then the system opens by itself and they see what is new. Whoever is not using the system then gets it when they open it. Anyone in a stock check, a stop or a mandatory message gets it after that. You can choose admins and yourself too — it opens by itself when the minutes end.' ?></p>
+        <p class="nf-note"><?= $ar ? 'اختر الأجهزة واحداً واحداً: على كل جهاز تختاره يظهر «جاري تثبيت تحديث جديد» طوال المدة التي تحددها، ثم يفتح النظام وحده ويظهر ما الجديد — وباقي أجهزة الشخص نفسه تبقى تعمل عادي. الجهاز غير المفتوح وقتها يُثبَّت عليه عندما يُفتح. من عنده جرد أو إيقاف أو رسالة إلزامية يُثبَّت عنده بعد انتهائها. يمكنك اختيار الأدمن ونفسك أيضاً — يفتح النظام وحده عند انتهاء المدة.'
+                                   : 'Choose device by device: each device you choose shows «installing a new update» for the minutes you set, then opens by itself and shows what is new — the same person\'s other devices keep working. A device not open then gets it when it is opened. Anyone in a stock check, a stop or a mandatory message gets it after that. You can choose admins and yourself too — it opens by itself when the minutes end.' ?></p>
         <label class="ld-l">👥 <?= $ar ? 'لمن؟' : 'For whom?' ?></label>
         <div class="su-grp">
             <button type="button" data-sug="*">👥 <?= $ar ? 'الكل' : 'Everyone' ?></button>
@@ -530,10 +537,23 @@ window.addEventListener('error', function (e) {
             <button type="button" data-sug="sales">🛒 <?= $ar ? 'المبيعات' : 'Sales' ?></button>
             <button type="button" data-sug="none">✖ <?= $ar ? 'إلغاء التحديد' : 'Clear' ?></button>
         </div>
-        <div class="ld-ppl" id="suPpl">
-            <?php foreach ($people as $p): $pid = (int)$p['id']; $dn = $devN[$pid] ?? 0; ?>
-            <button type="button" class="su-p" data-u="<?= $pid ?>" data-role="<?= htmlspecialchars($p['role']) ?>"><?= htmlspecialchars($p['username']) ?>
-                <small><?= $pid === (int)$_SESSION['user_id'] ? ($ar ? '⭐ أنت · ' : '⭐ you · ') : '' ?><?= $p['role'] === 'admin' ? ($ar ? '👑 أدمن · ' : '👑 admin · ') : ($p['role'] === 'manager' ? ($ar ? '🧑‍💼 مدير · ' : '🧑‍💼 manager · ') : '') ?><?= $dn ? '📱 ' . ($ar ? ($dn === 1 ? 'جهاز واحد' : ($dn === 2 ? 'جهازان' : $dn . ' أجهزة')) : $dn . ' device' . ($dn > 1 ? 's' : '')) : ($ar ? '📱 لم يسجّل دخوله بعد' : '📱 not signed in yet') ?></small></button>
+        <div class="su-ppl" id="suPpl">
+            <?php $seenL = function (int $ts) use ($ar, $lang): string {   // «آخر استخدام»
+                $dd = (int)round((strtotime(date('Y-m-d')) - strtotime(date('Y-m-d', $ts))) / 86400);
+                return $dd <= 0 ? ($ar ? 'اليوم ' : 'today ') . smart_time_label($ts, $lang) : ($dd === 1 ? ($ar ? 'أمس' : 'yesterday') : date('Y-m-d', $ts));
+            };
+            foreach ($people as $p): $pid = (int)$p['id']; $dl = $devN[$pid] ?? []; ?>
+            <div class="su-pp" data-role="<?= htmlspecialchars($p['role']) ?>">
+                <button type="button" class="su-ph" data-pall><?= htmlspecialchars($p['username']) ?>
+                    <small><?= $pid === (int)$_SESSION['user_id'] ? ($ar ? '⭐ أنت · ' : '⭐ you · ') : '' ?><?= $p['role'] === 'admin' ? ($ar ? '👑 أدمن' : '👑 admin') : ($p['role'] === 'manager' ? ($ar ? '🧑‍💼 مدير' : '🧑‍💼 manager') : ($ar ? '🛒 مبيعات' : '🛒 sales')) ?><?= count($dl) > 1 ? ($ar ? ' · اضغط لاختيار كل أجهزته' : ' · tap for all their devices') : '' ?></small></button>
+                <div class="su-dl">
+                    <?php if (!$dl): ?><span class="su-none"><?= $ar ? '📱 لم يسجّل دخوله على أي جهاز بعد' : '📱 not signed in on any device yet' ?></span><?php endif; ?>
+                    <?php foreach ($dl as $d): $os = strtok($d['label'], ' '); ?>
+                    <button type="button" class="su-p su-d" data-d="<?= $pid . ':' . htmlspecialchars($d['dev']) ?>"><?= in_array($os, ['Windows', 'Mac', 'Linux'], true) ? '💻' : '📱' ?> <?= htmlspecialchars($d['label']) ?><?= $d['dev'] === $myDev ? ' <b class="su-me">' . ($ar ? '📍 هذا الجهاز' : '📍 this device') . '</b>' : '' ?>
+                        <small><?= $ar ? 'آخر استخدام: ' : 'last used: ' ?><?= htmlspecialchars($seenL($d['seen_ts'])) ?></small></button>
+                    <?php endforeach; ?>
+                </div>
+            </div>
             <?php endforeach; ?>
         </div>
         <label class="ld-l">🏷️ <?= $ar ? 'اسم التحديث (اختياري)' : 'The update\'s name (optional)' ?></label>
@@ -566,7 +586,7 @@ window.addEventListener('error', function (e) {
             <div class="su-who"><?php foreach ($u['people'] as $pp):
                 $ic = ['done' => '✅', 'installing' => '📲', 'waiting' => '🕓', 'not_open' => '⏳', 'missed' => '✖'][$pp['state']] ?? '•';
                 $extra = $pp['state'] === 'installing' && (int)$pp['left_s'] > 0 ? ' ' . floor((int)$pp['left_s'] / 60) . ':' . str_pad((string)((int)$pp['left_s'] % 60), 2, '0', STR_PAD_LEFT) : ''; ?>
-                <span class="<?= $pp['state'] ?>" title="<?= htmlspecialchars($ar ? ['done' => 'تم التثبيت', 'installing' => 'يُثبَّت الآن', 'waiting' => 'بانتظار الموعد', 'not_open' => 'لم يفتح النظام بعد', 'missed' => 'لم يُثبَّت'][$pp['state']] : $pp['state']) ?>"><?= $ic ?> <?= htmlspecialchars($pp['username']) ?><?= $extra ?></span>
+                <span class="<?= $pp['state'] ?>" title="<?= htmlspecialchars($ar ? ['done' => 'تم التثبيت', 'installing' => 'يُثبَّت الآن', 'waiting' => 'بانتظار الموعد', 'not_open' => 'لم يفتح النظام بعد', 'missed' => 'لم يُثبَّت'][$pp['state']] : $pp['state']) ?>"><?= $ic ?> <?= htmlspecialchars($pp['username']) ?><?= $pp['dev_label'] !== '' ? ' · ' . htmlspecialchars($pp['dev_label']) : '' ?><?= $extra ?></span>
             <?php endforeach; ?></div>
             <?php $tw = !empty($u['test_warn']) ? json_decode((string)$u['test_warn'], true) : null; if (is_array($tw) && $tw): ?>
             <div class="su-tw">🧪 <?= $ar ? 'الفحص الذاتي بعد هذا التحديث وجد ملاحظات:' : 'The self-test after this update found problems:' ?>
@@ -597,12 +617,16 @@ window.addEventListener('error', function (e) {
         fold.addEventListener('click', () => unfold(panel.hidden, true));
         if (location.hash === '#update') unfold(true, false);
         /* who */
-        const ppl = [...document.querySelectorAll('#suPpl .su-p')];
+        const ppl = [...document.querySelectorAll('#suPpl .su-d')];   // one chip per device: each device installs on its own
         ppl.forEach(p => p.addEventListener('click', () => p.classList.toggle('on')));
+        document.querySelectorAll('#suPpl [data-pall]').forEach(h => h.addEventListener('click', () => {   // the name: all their devices
+            const ds = [...h.closest('.su-pp').querySelectorAll('.su-d')], all = ds.length && ds.every(d => d.classList.contains('on'));
+            ds.forEach(d => d.classList.toggle('on', !all));
+        }));
         document.querySelectorAll('[data-sug]').forEach(g => g.addEventListener('click', () => {
             const k = g.dataset.sug;
             if (k === 'none') { ppl.forEach(p => p.classList.remove('on')); return; }
-            const grp = ppl.filter(p => k === '*' || p.dataset.role === k), all = grp.length && grp.every(p => p.classList.contains('on'));
+            const grp = ppl.filter(p => k === '*' || p.closest('.su-pp').dataset.role === k), all = grp.length && grp.every(p => p.classList.contains('on'));
             grp.forEach(p => p.classList.toggle('on', !all));
         }));
         /* how long, when */
@@ -621,15 +645,17 @@ window.addEventListener('error', function (e) {
         });
         /* 📲 send */
         $('suGo').addEventListener('click', async () => {
-            const uids = ppl.filter(p => p.classList.contains('on')).map(p => +p.dataset.u), w = when(), at = $('suAt').value;
-            if (!uids.length) { say(AR ? 'اختر من سيُثبَّت عندهم التحديث' : 'Choose who gets the update', false); return; }
+            const devs = ppl.filter(p => p.classList.contains('on')).map(p => p.dataset.d), w = when(), at = $('suAt').value;
+            const uids = [...new Set(devs.map(d => d.split(':')[0]))];
+            if (!devs.length) { say(AR ? 'اختر الأجهزة التي سيُثبَّت عليها التحديث' : 'Choose the devices that get the update', false); return; }
             if (w === 'later' && !at) { say(AR ? 'اختر موعد التحديث' : 'Choose when', false); return; }
             const dur = AR ? (mins === 1 ? 'دقيقة واحدة' : mins === 2 ? 'دقيقتان' : mins + (mins <= 10 ? ' دقائق' : ' دقيقة')) : mins + ' min';
             const whenTxt = w === 'now' ? (AR ? 'الآن' : 'now') : at.replace('T', ' ');
-            if (!confirm((AR ? '📲 إرسال التحديث إلى ' + uids.length + (uids.length > 2 && uids.length <= 10 ? ' أشخاص' : ' شخص') + '؟\n⏱️ التثبيت: ' + dur + ' على كل جهاز\n🕐 ' + whenTxt
-                                : '📲 Send the update to ' + uids.length + ' people?\n⏱️ Installs for ' + dur + ' on each device\n🕐 ' + whenTxt))) return;
+            const nd = devs.length, np = uids.length;
+            if (!confirm((AR ? '📲 إرسال التحديث إلى ' + (nd === 1 ? 'جهاز واحد' : nd === 2 ? 'جهازين' : nd + (nd <= 10 ? ' أجهزة' : ' جهازاً')) + ' (' + (np === 1 ? 'شخص واحد' : np + (np <= 10 ? ' أشخاص' : ' شخصاً')) + ')؟\n⏱️ التثبيت: ' + dur + ' على كل جهاز\n🕐 ' + whenTxt
+                                : '📲 Send the update to ' + nd + ' device(s) (' + np + ' people)?\n⏱️ Installs for ' + dur + ' on each device\n🕐 ' + whenTxt))) return;
             $('suGo').disabled = true;
-            const r = await post({ action: 'upd_create', uids, minutes: mins, when: w, at, tz: new Date().getTimezoneOffset(), title: $('suT').value, notes: $('suN').value });   // the moment meant on this device
+            const r = await post({ action: 'upd_create', devs, minutes: mins, when: w, at, tz: new Date().getTimezoneOffset(), title: $('suT').value, notes: $('suN').value });   // the moment meant on this device
             if (r.ok) { say(AR ? '✓ تم إرسال التحديث' : '✓ The update was sent', true); setTimeout(() => { location.hash = 'update'; location.reload(); }, 700); return; }
             $('suGo').disabled = false;
             say(r.error === 'time' ? (AR ? 'اختر وقتاً بعد دقيقة على الأقل من الآن، وخلال أسبوع' : 'Choose a time at least a minute from now, within a week') : r.error === 'nobody' ? (AR ? 'لا يوجد أحد ممن اخترتهم يمكن إرسال التحديث له' : 'Nobody chosen can get it') : (AR ? 'تعذّر الإرسال' : 'Could not send'), false);
