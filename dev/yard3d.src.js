@@ -44,14 +44,14 @@ const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
 
-function supported() {
+function supported() {   // WebGL 2 is what three.js needs; how strong the device is, dashboard.php decides (iPhones always say 2 cores)
     try {
         const pref = localStorage.getItem('f1cYard3d') || '';     // 'force' = always 3D on this device (testing)
         if (pref === 'force') return true;
-        if ((navigator.hardwareConcurrency || 4) < 4) return false;
-        if (navigator.deviceMemory && navigator.deviceMemory < 3) return false;
-        const c = document.createElement('canvas');
-        return !!(c.getContext('webgl2') || c.getContext('webgl'));
+        const g = document.createElement('canvas').getContext('webgl2');
+        if (!g) return false;
+        const lc = g.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext();   // the test context is let go at once
+        return true;
     } catch (e) { return false; }
 }
 

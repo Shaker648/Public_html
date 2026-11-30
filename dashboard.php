@@ -3455,16 +3455,29 @@ priceLine + '\n' +
         var yd = document.getElementById('yd'), yard = null, ydBusy = false, ydFailed = false, ydTopOn = false;
         var coarse = false; try { coarse = matchMedia('(pointer: coarse)').matches; } catch (e) {}
         function ydPref() { try { return localStorage.getItem('f1cYard3d') || ''; } catch (e) { return ''; } }
-        function ydCan() {
-            if (!yd || ydFailed) return false;
-            if (ydPref() === 'force') return true;
-            try {
-                if ((navigator.hardwareConcurrency || 4) < 4) return false;
-                if (navigator.deviceMemory && navigator.deviceMemory < 3) return false;
-                var c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl'));
-            } catch (e) { return false; }
+        var ydGLok = null;
+        function ydGL() {   // WebGL 2, what the 3D engine needs — asked once: each test canvas holds a GPU context until it is let go
+            if (ydGLok === null) {
+                ydGLok = false;
+                try { var g = document.createElement('canvas').getContext('webgl2'); if (g) { ydGLok = true; var lc = g.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); } } catch (e) {}
+            }
+            return ydGLok;
         }
-        function ydWant() { return ydCan() && ydPref() !== '2d'; }
+        function ydStrong() {   // strong enough to open the map in 3D by itself
+            var nv = navigator, ios = /iP(hone|ad|od)/.test(nv.userAgent) || (nv.platform === 'MacIntel' && nv.maxTouchPoints > 1);
+            if (!ios && (nv.hardwareConcurrency || 4) < 4) return false;   // iPhone/iPad: Safari always says 2 cores (a privacy rule), so it tells nothing there
+            if (nv.deviceMemory && nv.deviceMemory < 2) return false;       // 1 GB or less (Chrome rounds down: a 3 GB phone says 2)
+            return true;
+        }
+        function ydCan() {   // the 3D yard can run here (the flat map then offers «🧊 ثلاثي الأبعاد»)
+            if (!yd || ydFailed) return false;
+            return ydPref() === 'force' || ydGL();
+        }
+        function ydWant() {   // the map opens in 3D: chosen on this device, or a device strong enough
+            if (!ydCan()) return false;
+            var p = ydPref();
+            return p === '3d' || p === 'force' || (p !== '2d' && ydStrong());
+        }
         function ydData() {   // every car on the page, by branch (the filters only dim them, so the yard never jumps around)
             var ll = {}; try { ll = JSON.parse(yd.dataset.ll || '{}'); } catch (e) {}
             var lots = {}, order = [];

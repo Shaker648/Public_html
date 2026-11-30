@@ -84,7 +84,7 @@ $EXPECTED = /*EXPECTED*/[
     'attendance.php' => 'f30453c41a427bc7d66412fc81092c90',
     'attendance_admin.php' => '7bf39922136e55833c987c2e0e86e9c3',
     'notifications_admin.php' => 'ec940b3a1089f7ac14d5789ccd72ec2c',
-    'dashboard.php' => '6adce5630b0f0f0c89c5d6aa1d4f0335',
+    'dashboard.php' => 'eda3f7bac9d32a29a772c2f2f46335f4',
     'prices.php' => '0a1e32c255c2bacab37f16fee0563a23',
     'pricing_helpers.php' => '8a07e7ac7fba1194fd3fce1df9b23d9b',
     'pwa_head.php' => '5bcf1664b82d3459279445d292fbed1f',
@@ -98,7 +98,7 @@ $EXPECTED = /*EXPECTED*/[
     'sw.js' => '4676a73c7396bb0cc5aa57a30db2b89e',
     'push_client.js' => 'c957bb62b5f9c54b2866224d99b3271f',
     'stock_check_extras.php' => '36efe402b621ea57dd42711fba447d0c',
-    'yard3d.js' => '30c05435fae9e1266a61024608fd799f',
+    'yard3d.js' => 'f3a63395ef7b776a989fd8f9d433bba4',
     'sys_update.php' => 'e9e4bb7137ba1652ab6235e0a0e0c9ea',
     'sys_update_helpers.php' => 'bc86823df4e712e3c219f1243c58a0f6',
 ]/*/EXPECTED*/;
