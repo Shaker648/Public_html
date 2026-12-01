@@ -5,6 +5,8 @@
  *   📍 location    every car confirmed carries the phone's position. Far from the branch → the car
  *                  is not accepted and it counts as a wrong answer (two in a row stop the system).
  *                  A vague reading (indoors) is kept but never held against anyone.
+ *                  «مكان الجرد»: the admin can widen that distance for a check, or lift it (a storage not on the
+ *                  map yet) — when creating it or later; the people doing it and the admins are told.
  *   ⚡ speed       CHECK_FAST_PER_MIN cars or more confirmed within one minute → the admins are told
  *                  once («مشبوه»). The same for cars confirmed without any location.
  *   🔢 questions   besides «how many cars are at the branch», count questions the system suggests
@@ -42,6 +44,7 @@ function check_extra_tables(PDO $pdo): void
         catch (Throwable $e) { try { $pdo->exec("ALTER TABLE $table $alter"); } catch (Throwable $e2) { error_log('check_extra_tables: ' . $e2->getMessage()); } }
     };
     $add('stock_checks', 'group_id', 'ADD group_id INT NULL');
+    $add('stock_checks', 'loc_mode', "ADD loc_mode VARCHAR(8) NOT NULL DEFAULT '', ADD loc_m INT NULL, ADD loc_place VARCHAR(100) NULL, ADD loc_by VARCHAR(100) NULL, ADD loc_at DATETIME NULL");   // 📍 where the check is done
     $add('stock_check_items', 'photo', 'ADD photo VARCHAR(80) NULL, ADD photo_at DATETIME NULL');
     $add('stock_check_items', 'car_photo', 'ADD car_photo VARCHAR(80) NULL, ADD car_photo_at DATETIME NULL');   // 🚗 the car itself (photo = the chassis plate)
     $add('stock_check_items', 'photo_by', 'ADD photo_by VARCHAR(100) NULL, ADD car_photo_by VARCHAR(100) NULL');   // who took each photo
@@ -202,9 +205,10 @@ function check_loc_needed(PDO $pdo, string $branch): bool
  * Where a car was confirmed from, against the branch. «At the branch» is at least CHECK_NEAR_MIN_M
  * (or twice the clock-in fence), plus the phone's own inaccuracy up to 150 m. A reading vaguer than
  * CHECK_WEAK_ACC_M counts as far only when even its whole error cannot bring it near.
- * Returns ['flag' => 'ok'|'far'|'weak'|'none'|'nomap', 'dist' => ?int, 'allowed' => ?int, 'acc' => ?int]
+ * The check's place (check_place) can widen that to its own metres, or lift it ('off': the position is kept, flag 'free').
+ * Returns ['flag' => 'ok'|'far'|'weak'|'none'|'nomap'|'free', 'dist' => ?int, 'allowed' => ?int, 'acc' => ?int]
  */
-function check_loc_judge(PDO $pdo, string $branch, ?float $lat, ?float $lng, ?int $acc): array
+function check_loc_judge(PDO $pdo, string $branch, ?float $lat, ?float $lng, ?int $acc, array $place = []): array
 {
     $out = ['flag' => 'none', 'dist' => null, 'allowed' => null, 'acc' => $acc];
     if (!check_loc_needed($pdo, $branch)) return ['flag' => 'nomap'] + $out;
@@ -216,10 +220,101 @@ function check_loc_judge(PDO $pdo, string $branch, ?float $lat, ?float $lng, ?in
     $a = sin($dLat / 2) ** 2 + cos(deg2rad($lat)) * cos(deg2rad((float)$b['lat'])) * sin($dLng / 2) ** 2;
     $dist = (int)round($R * 2 * atan2(sqrt($a), sqrt(1 - $a)));
     $acc = max(0, (int)$acc);
-    $near = max(CHECK_NEAR_MIN_M, (function_exists('loc_fence') ? loc_fence($pdo) : 50) * 2);
+    if (($place['mode'] ?? '') === 'off') return ['flag' => 'free', 'dist' => $dist, 'allowed' => null, 'acc' => $acc];   // another place: kept, never refused
+    $near = max(CHECK_NEAR_MIN_M, (function_exists('loc_fence') ? loc_fence($pdo) : 50) * 2, ($place['mode'] ?? '') === 'wide' ? (int)($place['m'] ?? 0) : 0);
     $allowed = $near + min(150, $acc);
     if ($acc > CHECK_WEAK_ACC_M) return ['flag' => $dist - $acc > $near + 150 ? 'far' : 'weak', 'dist' => $dist, 'allowed' => $allowed, 'acc' => $acc];
     return ['flag' => $dist > $allowed ? 'far' : 'ok', 'dist' => $dist, 'allowed' => $allowed, 'acc' => $acc];
+}
+
+/* ════════════════════════ 📍 where the check is done (the admin's choice) ════════════════════════ */
+const CHECK_PLACE_MAX_M = 50000;
+/**
+ * The place of a check, as the admin set it when creating it or later:
+ *   ''     at the branch (the normal rule above)
+ *   'wide' cars may be confirmed up to 'm' metres from the branch (a storage nearby, a second yard)
+ *   'off'  anywhere — a storage whose place is not on the map yet. The phone's position is still kept for the admins.
+ * 'place' is a name for it (optional): «المخزن», «ساحة التخزين»…
+ */
+function check_place_norm($in): array
+{
+    $in = is_array($in) ? $in : [];
+    $mode = in_array($in['mode'] ?? '', ['wide', 'off'], true) ? (string)$in['mode'] : '';
+    $m = $mode === 'wide' ? max(200, min(CHECK_PLACE_MAX_M, (int)($in['m'] ?? 0))) : null;
+    $place = $mode === '' ? '' : mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)($in['place'] ?? ''))), 0, 100);
+    return ['mode' => $mode, 'm' => $m, 'place' => $place];
+}
+
+function check_place(PDO $pdo, int $checkId): array
+{
+    check_extra_tables($pdo);
+    try {
+        $st = $pdo->prepare("SELECT loc_mode, loc_m, loc_place, loc_by, loc_at FROM stock_checks WHERE id = ?");
+        $st->execute([$checkId]);
+        $r = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+    } catch (Throwable $e) { $r = []; }
+    return check_place_norm(['mode' => $r['loc_mode'] ?? '', 'm' => $r['loc_m'] ?? 0, 'place' => $r['loc_place'] ?? ''])
+         + ['by' => (string)($r['loc_by'] ?? ''), 'at' => (string)($r['loc_at'] ?? '')];
+}
+
+/** The place in words, for the pages and the notices. */
+function check_place_text(array $p, string $lang): string
+{
+    $ar = $lang === 'ar';
+    $name = ($p['place'] ?? '') !== '' ? $p['place'] . ' · ' : '';
+    if (($p['mode'] ?? '') === 'wide') return $name . ($ar ? 'مسموح حتى ' . check_m((int)$p['m'], 'ar') . ' من الفرع' : 'allowed up to ' . check_m((int)$p['m'], 'en') . ' from the branch');
+    if (($p['mode'] ?? '') === 'off')  return $name . ($ar ? 'مكان آخر — بدون شرط القرب من الفرع' : 'another place — no distance limit');
+    return $ar ? 'في الفرع نفسه (عادي)' : 'at the branch itself (normal)';
+}
+
+/**
+ * Set or change the place of a check (and of its twins in a double check).
+ * On a change ($tell): cars refused as «far» in this check stop counting, a stop they caused is lifted,
+ * and both the people doing it (while it runs) and the admins are told.
+ * Returns ['ok' => bool, 'cleared' => n, 'unlocked' => [names]] + the place.
+ */
+function check_place_set(PDO $pdo, int $checkId, $in, string $by, bool $tell = true): array
+{
+    check_extra_tables($pdo);
+    $p = check_place_norm($in);
+    $st = $pdo->prepare("SELECT id, branch, status FROM stock_checks WHERE id = ?");
+    $st->execute([$checkId]);
+    $c = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$c) return ['ok' => false, 'cleared' => 0, 'unlocked' => []] + $p;
+    $ids = check_pair_ids($pdo, $checkId) ?: [$checkId];
+    $inIds = implode(',', array_map('intval', $ids));
+    $pdo->prepare("UPDATE stock_checks SET loc_mode = ?, loc_m = ?, loc_place = ?, loc_by = ?, loc_at = NOW() WHERE id IN ($inIds)")
+        ->execute([$p['mode'], $p['m'], $p['place'] !== '' ? $p['place'] : null, $by !== '' ? mb_substr($by, 0, 100) : null]);
+    if (!$tell) return ['ok' => true, 'cleared' => 0, 'unlocked' => []] + $p;
+
+    $live = in_array($c['status'], ['active', 'expired'], true);
+    $doers = [];
+    foreach ($ids as $cid) $doers += smart_check_users($pdo, $cid);
+    $cleared = 0; $unlocked = [];
+    if ($p['mode'] !== '' && $doers) {
+        try {
+            chassis_tables($pdo);
+            $items = "SELECT id FROM stock_check_items WHERE check_id IN ($inIds)";
+            // a stop that came from cars refused as «far» in this check is lifted (only that stop)
+            $lk = $pdo->query("SELECT DISTINCT t.lock_id, t.user_id FROM chassis_tries t JOIN user_locks l ON l.id = t.lock_id
+                               WHERE t.ctx = 'far' AND t.lock_id IS NOT NULL AND l.unlocked_at IS NULL AND t.ref_id IN ($items)")->fetchAll(PDO::FETCH_ASSOC);
+            $ul = $pdo->prepare("UPDATE user_locks SET unlocked_at = NOW(), unlocked_by = ? WHERE id = ? AND unlocked_at IS NULL");
+            foreach ($lk as $l) { $ul->execute([$by, (int)$l['lock_id']]); if ($ul->rowCount() && isset($doers[(int)$l['user_id']])) $unlocked[] = $doers[(int)$l['user_id']]; }
+            // the «far» answers not yet counted against anyone no longer count
+            $cl = $pdo->prepare("UPDATE chassis_tries SET cleared = 1 WHERE ctx = 'far' AND ok = 0 AND cleared = 0 AND ref_id IN ($items)");
+            $cl->execute();
+            $cleared = $cl->rowCount();
+        } catch (Throwable $e) { error_log('check_place_set: ' . $e->getMessage()); }
+    }
+    $d = ['id' => $checkId, 'branch' => (string)$c['branch'], 'mode' => $p['mode'], 'm' => $p['m'], 'place' => $p['place'], 'by' => $by,
+          'cleared' => $cleared, 'unlocked' => array_values(array_unique($unlocked)), 'actor' => '', 'force' => true, 'now' => true];
+    try {
+        if ($live && $doers) notify_event($pdo, 'check_place', $d + ['to' => 'doer', 'only' => array_values($doers), 'tag' => 'chk-place-' . $checkId . '-' . time()]);
+        $heads = array_values(array_unique(array_merge(check_admin_names($pdo), $by !== '' ? [$by] : [])));
+        $heads = array_values(array_diff($heads, array_values($doers)));
+        if ($heads) notify_event($pdo, 'check_place', $d + ['to' => 'admin', 'only' => $heads, 'tag' => 'chk-place-a-' . $checkId . '-' . time()]);
+    } catch (Throwable $e) { error_log('check_place_set notify: ' . $e->getMessage()); }
+    return ['ok' => true, 'cleared' => $cleared, 'unlocked' => array_values(array_unique($unlocked))] + $p;
 }
 
 /**

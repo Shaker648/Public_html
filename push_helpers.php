@@ -84,6 +84,7 @@ function notify_events(): array
         'check_suspect'    => ['جرد: سرعة أو موقع مشبوه (للإدارة)', 'Stock check: suspicious speed or place (admins)', '🕵️', ['admin'], true, null, 'check'],
         'check_time_req'   => ['طلب وقت إضافي للجرد',            'More time asked for a stock check', '⏳', ['admin'], true, null, 'check'],
         'check_time_ans'   => ['الرد على طلب الوقت الإضافي (للمكلَّف)', 'The answer about more time (to the person)', '⏳', [], true, true, 'check'],
+        'check_place'      => ['تعديل مكان الجرد (للمكلَّف والإدارة)', 'Stock check place changed (the person and admins)', '📍', ['admin'], true, true, 'check'],
         'check_case'       => ['سيارة غير موجودة: نتيجة إعادة الفحص', 'Missing car: the re-check result', '🔎', ['admin'], true, null, 'check'],
         'check_pair'       => ['نتيجة الجرد المزدوج',            'Double check result',        '👥', ['admin'], true, null, 'check'],
         // stopping the system (manual, stock check, transfers) — every admin always gets it
@@ -1040,6 +1041,7 @@ function notify_message(PDO $pdo, string $event, array $d, string $lang): array
                         : (!empty($d['pick']) ? ($ar ? '🔢 أولاً: عُدّ السيارات الموجودة في الفرع، ثم أكّد السيارات المحددة لك ' . (!empty($d['colors']) ? 'برقم الشاسيه أو باللون' : 'برقم الشاسيه')
                                                      : '🔢 First count the cars at the branch, then confirm the cars chosen for you ' . (!empty($d['colors']) ? 'by chassis or by colour' : 'by chassis'))
                         : ($ar ? '🔢 أولاً: عُدّ السيارات الموجودة في الفرع، ثم أكّد كل سيارة برقم الشاسيه' : '🔢 First count the cars at the branch, then confirm each one by its chassis'));
+                if (!empty($d['place']) && function_exists('check_place_text')) $body[] = '📍 ' . ($ar ? 'مكان الجرد: ' : 'Where: ') . check_place_text((array)$d['place'], $lang);
                 if (!empty($d['detail'])) {   // only for the people following it — the people doing it never get this part
                     $dt = (array)$d['detail'];
                     if (!empty($dt['pick'])) { $pn = (int)$dt['pick']['n']; $pc = (int)$dt['pick']['color'];
@@ -1094,6 +1096,7 @@ function notify_message(PDO $pdo, string $event, array $d, string $lang): array
                 $title = '📍 ' . ($ar ? $u . ' حاول تأكيد سيارة وهو على بعد ' . $dm . ' من الفرع' : $u . ' tried to confirm a car ' . $dm . ' away from the branch');
                 $body[] = '🚗 ' . ($d['label'] ?? '') . ' · ' . ($ar ? 'فرع ' : '') . $bn;
                 $body[] = $ar ? '⛔ لم تُقبل السيارة — مرة أخرى ويتوقف النظام عنه' : '⛔ The car was not accepted — once more and his system stops';
+                $body[] = $ar ? '💡 إن كانت السيارات في مكان آخر (مخزن…) افتح الجرد واضغط «📍 تعديل مكان الجرد»' : '💡 If the cars are somewhere else (a storage…), open the check and tap «📍 Change the place»';
             } else {
                 $title = '📵 ' . ($ar ? $u . ' يؤكد السيارات بدون موقع الهاتف (' . push_ar_cars((int)$d['n']) . ')' : $u . ' is confirming cars without the phone\'s location (' . (int)$d['n'] . ')');
                 $body[] = $ar ? '📍 فرع ' . $bn . ' — الموقع مغلق أو غير متاح على هاتفه، فلا يُعرف أين كان' : '📍 ' . $bn . ' — location is off or unavailable on the phone';
@@ -1119,6 +1122,25 @@ function notify_message(PDO $pdo, string $event, array $d, string $lang): array
                 $title = ($how === 'approved' ? '✅ ' : '⏳ ') . ($ar ? ($how === 'approved' ? 'تمت الموافقة على ' . push_ar_mins($m) . ' إضافية للجرد' : 'أضافت الإدارة ' . push_ar_mins($m) . ' لوقت الجرد')
                                                                    : ($how === 'approved' ? $m . ' more minutes approved for the stock check' : 'Management added ' . $m . ' minutes to the stock check'));
                 $body[] = $ar ? '⏱️ ينتهي الوقت الآن الساعة ' . ($d['until'] ?? '') : '⏱️ It now ends at ' . ($d['until'] ?? '');
+            }
+            $url = 'stock_check.php?lang=' . $lang . '&id=' . (int)($d['id'] ?? 0);
+            break;
+        case 'check_place':
+            $bn = push_branch_label($pdo, (string)($d['branch'] ?? ''), $lang);
+            $pl = ['mode' => (string)($d['mode'] ?? ''), 'm' => (int)($d['m'] ?? 0), 'place' => (string)($d['place'] ?? '')];
+            $pt = function_exists('check_place_text') ? check_place_text($pl, $lang) : '';
+            if (($d['to'] ?? '') === 'doer') {
+                $title = '📍 ' . ($pl['mode'] === '' ? ($ar ? 'الجرد الآن في الفرع نفسه' : 'The check is now at the branch itself')
+                                                     : ($ar ? 'تم تعديل مكان الجرد' . ($pl['place'] !== '' ? ': ' . $pl['place'] : '') : 'The check place was changed' . ($pl['place'] !== '' ? ': ' . $pl['place'] : '')));
+                $body[] = '📏 ' . $pt;
+                if ($pl['mode'] === 'off') $body[] = $ar ? '✅ يمكنك تأكيد السيارات من هناك — لن يتوقف النظام بسبب بعدك عن الفرع' : '✅ You can confirm the cars from there — being away from the branch will not stop your system';
+                elseif ($pl['mode'] === 'wide') $body[] = $ar ? '✅ يمكنك تأكيد السيارات من أي مكان في هذه المسافة' : '✅ You can confirm cars from anywhere within this distance';
+                if (!empty($d['unlocked'])) $body[] = $ar ? '🔓 فُتح النظام لك — أكمل الجرد' : '🔓 Your system is open again — carry on with the check';
+            } else {
+                $title = '📍 ' . ($ar ? ($d['by'] ?? '') . ' عدّل مكان الجرد — ' . $bn : ($d['by'] ?? '') . ' changed the check place — ' . $bn);
+                $body[] = '📏 ' . $pt;
+                if ((int)($d['cleared'] ?? 0) > 0) $body[] = $ar ? '🧹 أُلغيت محاولات «بعيد عن الفرع» السابقة في هذا الجرد (' . (int)$d['cleared'] . ')' : '🧹 Earlier «too far» answers in this check no longer count (' . (int)$d['cleared'] . ')';
+                if (!empty($d['unlocked'])) $body[] = ($ar ? '🔓 فُتح النظام عن: ' : '🔓 Unlocked: ') . implode($ar ? '، ' : ', ', (array)$d['unlocked']);
             }
             $url = 'stock_check.php?lang=' . $lang . '&id=' . (int)($d['id'] ?? 0);
             break;
@@ -1244,7 +1266,7 @@ function notify_message(PDO $pdo, string $event, array $d, string $lang): array
         default:
             $title = $ev[2] . ' ' . ($ar ? $ev[0] : $ev[1]);
     }
-    $noBy = ['test', 'sys_update', 'must_remind', 'must_edited', 'must_locked', 'must_answer', 'must_wrong', 'check_suspect', 'check_time_req', 'check_time_ans', 'check_case', 'check_pair', 'loc_ping', 'loc_result', 'weekly_card', 'login_new', 'check_plan', 'user_locked', 'check_tick', 'transfer_missing', 'transfer_resolved', 'check_start', 'check_warn', 'check_locked', 'check_done', 'transfer_received', 'duty_start', 'duty_warn', 'duty_locked', 'duty_done', 'duty_unlocked', 'sale_celebrate', 'last_car', 'reserve_old', 'stock_aged', 'transfer_unconfirmed',
+    $noBy = ['test', 'sys_update', 'must_remind', 'must_edited', 'must_locked', 'must_answer', 'must_wrong', 'check_suspect', 'check_time_req', 'check_time_ans', 'check_place', 'check_case', 'check_pair', 'loc_ping', 'loc_result', 'weekly_card', 'login_new', 'check_plan', 'user_locked', 'check_tick', 'transfer_missing', 'transfer_resolved', 'check_start', 'check_warn', 'check_locked', 'check_done', 'transfer_received', 'duty_start', 'duty_warn', 'duty_locked', 'duty_done', 'duty_unlocked', 'sale_celebrate', 'last_car', 'reserve_old', 'stock_aged', 'transfer_unconfirmed',
              'amana_long', 'bank_waiting', 'clockout_forgot', 'login_failed', 'price_reserved'];
     if ($by !== '' && !in_array($event, $noBy, true) && strpos($event, 'att_') !== 0) $body[] = ($ar ? '✍️ بواسطة ' : '✍️ by ') . $by;
     return [
@@ -1354,7 +1376,7 @@ function notify_deliver(PDO $pdo, int $logId, string $event, array $msg, array $
 
     // same kind, not seen yet, in the last 15 minutes → one grouped notification
     $group = [];
-    if (!in_array($event, ['message', 'test', 'sys_update', 'transfer_incoming', 'must_remind', 'must_edited', 'must_locked', 'check_suspect', 'check_time_req', 'check_time_ans', 'check_case', 'check_pair', 'loc_ping', 'loc_result', 'weekly_card', 'login_new', 'check_plan', 'check_item', 'check_start', 'check_tick', 'check_warn', 'check_locked', 'check_done', 'transfer_missing', 'user_locked', 'lock_basma', 'lock_reason', 'lock_countdown', 'duty_unlocked'], true)) {
+    if (!in_array($event, ['message', 'test', 'sys_update', 'transfer_incoming', 'must_remind', 'must_edited', 'must_locked', 'check_suspect', 'check_time_req', 'check_time_ans', 'check_place', 'check_case', 'check_pair', 'loc_ping', 'loc_result', 'weekly_card', 'login_new', 'check_plan', 'check_item', 'check_start', 'check_tick', 'check_warn', 'check_locked', 'check_done', 'transfer_missing', 'user_locked', 'lock_basma', 'lock_reason', 'lock_countdown', 'duty_unlocked'], true)) {
         $in2 = implode(',', $withDev);
         $gs = $pdo->prepare("SELECT i.user_id, l.title FROM notify_inbox i JOIN notify_log l ON l.id = i.log_id
                              WHERE i.user_id IN ($in2) AND l.event = ? AND i.seen_at IS NULL AND l.created_at >= NOW() - INTERVAL 15 MINUTE

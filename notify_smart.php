@@ -707,11 +707,14 @@ function smart_check_create(PDO $pdo, string $branch, array $userIds, int $minut
         if (!$spot && !empty($opt['questions'])) check_q_create($pdo, $id, $branch, (array)$opt['questions']);
         if (!empty($opt['group'])) $pdo->prepare("UPDATE stock_checks SET group_id = ? WHERE id = ?")->execute([(int)$opt['group'], $id]);
     }
+    $place = ['mode' => ''];
+    if (!empty($opt['place']) && function_exists('check_place_set')) $place = check_place_set($pdo, $id, $opt['place'], $by, false);   // 📍 a storage or another place: set before anyone is told
     $names = smart_check_users($pdo, $id);
     $dur = $lang === 'ar' ? ($minutes % 60 === 0 ? ($minutes === 60 ? 'ساعة' : ($minutes === 120 ? 'ساعتان' : ($minutes / 60) . ' ساعات')) : push_ar_mins($minutes)) : $minutes . ' min';
     $start = ['id' => $id, 'branch' => $branch, 'count' => count($cars), 'spot' => $spot, 'pick' => (bool)$pick, 'colors' => $nColor,
         'until' => smart_time_label(time() + $minutes * 60, $lang), 'dur' => $dur,
-        'users' => implode('، ', $names), 'note' => $note, 'lock' => $lock, 'actor' => $by, 'tag' => 'chk-' . $id, 'force' => true, 'now' => true];
+        'users' => implode('، ', $names), 'note' => $note, 'lock' => $lock, 'actor' => $by, 'tag' => 'chk-' . $id, 'force' => true, 'now' => true,
+        'place' => ($place['mode'] ?? '') !== '' ? ['mode' => $place['mode'], 'm' => $place['m'], 'place' => $place['place']] : null];
     // the people doing it: only what they need — nothing about chosen cars, questions or photos
     notify_event($pdo, 'check_start', $start + ['only' => array_values($names)]);
     // the people the admin chose to follow it (the admin included, if chosen): the same, with what was asked
