@@ -534,10 +534,10 @@ window.addEventListener('error', function (e) {
     <div id="ivPanel" class="su-tab" hidden>
     <section class="nf-card">
         <h2>🧊 <?= $ar ? 'عرض المخزون في الرئيسية — للجميع' : 'How the dashboard shows the stock — for everyone' ?></h2>
-        <p class="nf-note"><?= $ar ? '«ثلاثي الأبعاد فقط»: المخزون يظهر كساحة الفروع ثلاثية الأبعاد، وكل أزرار الكارت (بيع، حجز، نقل، تعديل، الرحلة…) تظهر عند الضغط على السيارة. «الكروت والقوائم»: تعود الكروت كما كانت (وتبقى الساحة في «خريطة الفروع»). يُطبَّق عند فتح الرئيسية.' : '«3D only»: the stock shows as the 3D yard, and every card button (sell, reserve, transfer, edit, journey…) shows when a car is tapped. «Cards and lists»: the cards come back (the yard stays under «branch map»). Applies when the dashboard is opened.' ?></p>
+        <p class="nf-note"><?= $ar ? '«ثلاثي الأبعاد فقط»: المخزون يظهر كساحة الفروع ثلاثية الأبعاد، وكل أزرار الكارت (بيع، حجز، نقل، تعديل، الرحلة…) تظهر عند الضغط على السيارة. «الكروت + الخريطة»: الكروت أولاً، وكل شخص يفتح «خريطة الفروع» بضغطة متى شاء. يُطبَّق عند فتح الرئيسية.' : '«3D only»: the stock shows as the 3D yard, and every card button (sell, reserve, transfer, edit, journey…) shows when a car is tapped. «Cards + map»: the cards first, and anyone opens «branch map» with one tap. Applies when the dashboard is opened.' ?></p>
         <div class="iv-sw" role="group">
             <button type="button" data-iv="1" class="<?= $iv3d ? 'on' : '' ?>" aria-pressed="<?= $iv3d ? 'true' : 'false' ?>">🧊 <?= $ar ? 'ثلاثي الأبعاد فقط' : '3D only' ?><small><?= $ar ? 'الساحة + أزرار كل سيارة' : 'the yard + each car\'s buttons' ?></small></button>
-            <button type="button" data-iv="0" class="<?= $iv3d ? '' : 'on' ?>" aria-pressed="<?= $iv3d ? 'false' : 'true' ?>">🗂 <?= $ar ? 'الكروت والقوائم' : 'Cards and lists' ?><small><?= $ar ? 'كما كان من قبل' : 'as before' ?></small></button>
+            <button type="button" data-iv="0" class="<?= $iv3d ? '' : 'on' ?>" aria-pressed="<?= $iv3d ? 'false' : 'true' ?>">▦ <?= $ar ? 'الكروت + الخريطة' : 'Cards + map' ?><small><?= $ar ? 'الكروت أولاً، والخريطة بضغطة' : 'cards first, the map one tap away' ?></small></button>
         </div>
         <div class="nf-msg" id="ivMsg" role="status"></div>
     </section>
@@ -555,7 +555,7 @@ window.addEventListener('error', function (e) {
             all.forEach(x => { x.disabled = false; });
             if (r && r.ok) {
                 all.forEach(x => { const me = x === b; x.classList.toggle('on', me); x.setAttribute('aria-pressed', me ? 'true' : 'false'); });
-                msg.className = 'nf-msg ok'; msg.textContent = AR ? (on ? '✓ تم — الرئيسية تعرض المخزون ثلاثي الأبعاد فقط للجميع' : '✓ تم — الكروت والقوائم عادت للجميع') : (on ? '✓ Done — the dashboard shows the 3D stock only' : '✓ Done — the cards and lists are back for everyone');
+                msg.className = 'nf-msg ok'; msg.textContent = AR ? (on ? '✓ تم — الرئيسية تعرض المخزون ثلاثي الأبعاد فقط للجميع' : '✓ تم — الكروت أولاً للجميع، والخريطة بضغطة') : (on ? '✓ Done — the dashboard shows the 3D stock only' : '✓ Done — the cards first for everyone, the map one tap away');
             } else { msg.className = 'nf-msg bad'; msg.textContent = AR ? 'تعذّر الحفظ — حدّث الصفحة وحاول مرة أخرى' : 'Could not save — refresh and try again'; }
         }));
     })();

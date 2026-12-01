@@ -860,16 +860,17 @@ function arDate($dt, $lang) {
         body.inv3d .yd-stage { height:calc(100vh - var(--yd-above,150px) - var(--yd-nav,76px) - 18px); height:calc(100svh - var(--yd-above,150px) - var(--yd-nav,76px) - 18px); min-height:300px; max-height:760px; }   /* (measured: the filters and buttons over it, the bottom bar) */
         @media (max-width:640px) {
             body.inv3d .yd { margin-left:-6px; margin-right:-6px; border-radius:18px; }
-            body.inv3d .yd-bar { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; padding:8px 10px; gap:6px; }
-            body.inv3d .yd-bar::-webkit-scrollbar { display:none; }
-            body.inv3d .yd-chips, body.inv3d .yd-acts { flex-wrap:nowrap; }
-            body.inv3d .yd-bar button { height:36px; flex:none; }
-            body.inv3d .yd-acts { order:-1; }   /* on a phone: ⤢ ▶ ⬇ first, as icons — always in sight */
-            body.inv3d .yd-acts .yd-l { display:none; }
-            body.inv3d .yd-acts button { min-width:40px; padding:0 10px; font-size:15px; }
-            body.inv3d .yd-leg { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; white-space:nowrap; }
-            body.inv3d .yd-leg::-webkit-scrollbar { display:none; }
-            body.inv3d .yd-leg span { flex:none; }
+            /* on a phone the yard's buttons are one row (it scrolls sideways) — the map view and 3D only alike */
+            .yd .yd-bar { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; padding:8px 10px; gap:6px; }
+            .yd .yd-bar::-webkit-scrollbar { display:none; }
+            .yd .yd-chips, .yd .yd-acts { flex-wrap:nowrap; }
+            .yd .yd-bar button { height:36px; flex:none; }
+            .yd .yd-acts { order:-1; }   /* ⤢ ▶ ⬇ first, as icons — always in sight */
+            .yd .yd-acts .yd-l { display:none; }
+            .yd .yd-acts button { min-width:40px; padding:0 10px; font-size:15px; }
+            .yd .yd-leg { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; white-space:nowrap; }
+            .yd .yd-leg::-webkit-scrollbar { display:none; }
+            .yd .yd-leg span { flex:none; }
         }
         body.yd-inview #f1c-chat-bubble, body.yd-inview #f1c-bot-say, body.yd-inview #f1c-brief, body.yd-inview .scroll-top { opacity:0 !important; pointer-events:none !important; }
         .chip-sep { flex-shrink:0; width:1px; height:20px; background:rgba(255,255,255,.12); margin:0 3px; }
@@ -1416,9 +1417,23 @@ body:has(.vc-more[open]) #f1c-chat-bubble, body:has(.vc-more[open]) #f1c-bot-say
 .vc-pbtn:hover { background:rgba(56,189,248,.2); transform:translateY(-1px); }
 .view-list .vc2 .vc-pbtn { display:none; }
 /* ═══════════ view switch: cards / list / by model ═══════════ */
-.vw-switch { display:inline-flex; gap:3px; padding:3px; border-radius:12px; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08); flex-shrink:0; }
-.vw-switch button { height:32px; padding:0 11px; border-radius:9px; border:0; background:transparent; color:#94a3b8; font:inherit; font-size:12.5px; font-weight:800; cursor:pointer; white-space:nowrap; }
+.vw-switch { position:relative; display:inline-flex; gap:3px; padding:3px; border-radius:12px; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08); flex-shrink:0; }
+.vw-switch button { position:relative; z-index:1; height:34px; padding:0 14px; border-radius:9px; border:0; background:transparent; color:#94a3b8; font:inherit; font-size:12.5px; font-weight:800; cursor:pointer; white-space:nowrap; transition:color .25s; -webkit-tap-highlight-color:transparent; }
 .vw-switch button.on { background:#9333ea; color:#fff; }
+/* the purple highlight slides from one choice to the other */
+.vw-pill { position:absolute; top:3px; bottom:3px; left:0; width:0; border-radius:9px; background:linear-gradient(135deg,#9333ea,#7c3aed); box-shadow:0 4px 16px rgba(147,51,234,.4); pointer-events:none; z-index:0; opacity:0; transition:transform .34s cubic-bezier(.2,.85,.25,1), width .34s cubic-bezier(.2,.85,.25,1), opacity .2s; }
+.vw-switch.has-pill .vw-pill { opacity:1; }
+.vw-switch.has-pill button.on { background:transparent; }
+.vw-pill.still { transition:none; }
+.vw-new { display:inline-block; margin-inline-start:5px; padding:1px 7px; border-radius:999px; background:linear-gradient(90deg,#22c55e,#16a34a); color:#fff; font-size:10px; font-weight:900; line-height:16px; vertical-align:1px; box-shadow:0 0 12px rgba(34,197,94,.55); animation:vwNew 2.2s ease-in-out infinite; }
+.vw-new[hidden] { display:none; }
+@keyframes vwNew { 50% { box-shadow:0 0 4px rgba(34,197,94,.25); } }
+/* the view that opens comes in softly */
+.vw-in { animation:vwIn .34s cubic-bezier(.2,.85,.25,1) both; }
+@keyframes vwIn { from { opacity:0; } to { opacity:1; } }
+#invGrid.vw-in { animation-name:vwInUp; }
+@keyframes vwInUp { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+@media (prefers-reduced-motion:reduce) { .vw-in, #invGrid.vw-in, .vw-new { animation:none; } .vw-pill { transition:none; } }
 /* list: one line per car */
 .inventory-grid.view-list { grid-template-columns:1fr; gap:8px; }
 .view-list .vehicle-card.vc2 { flex-direction:row; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:10px 12px; border-radius:16px; }
@@ -2057,10 +2072,9 @@ window.addEventListener('submit', function (e) {
         <span class="section-count"><?= count($availableCarsList) ?></span>
         <?php if (!empty($availableCarsList)): ?>
         <div class="vw-switch" id="vwSwitch" role="tablist">
+            <i class="vw-pill" aria-hidden="true"></i>
             <button type="button" data-v="cards" class="on">▦ <?= $lang === 'ar' ? 'كروت' : 'Cards' ?></button>
-            <button type="button" data-v="list">☰ <?= $lang === 'ar' ? 'قائمة' : 'List' ?></button>
-            <button type="button" data-v="groups">🗂 <?= $lang === 'ar' ? 'حسب الموديل' : 'By model' ?></button>
-            <button type="button" data-v="map">🗺 <?= $lang === 'ar' ? 'خريطة الفروع' : 'Branch map' ?></button>
+            <button type="button" data-v="map">🗺 <?= $lang === 'ar' ? 'خريطة الفروع' : 'Branch map' ?> <b class="vw-new" hidden><?= $lang === 'ar' ? 'جديد' : 'New' ?></b></button>
         </div>
         <button type="button" class="heat-btn" id="heatBtn" aria-pressed="false">🌡 <?= $lang === 'ar' ? 'حرارة المخزون' : 'Stock heat' ?></button>
         <?php endif; ?>
@@ -3556,6 +3570,20 @@ priceLine + '\n' +
     if (grid && sw) {
         var KEY = 'f1cDashView', view = 'cards';
         try { view = localStorage.getItem(KEY) || 'cards'; } catch (e) {}
+        if (view !== 'map') view = 'cards';   // two views now: the cards, and the map («قائمة» and «حسب الموديل» were taken out)
+        var pill = sw.querySelector('.vw-pill'), mapNew = sw.querySelector('.vw-new'), SEEN = 'f1cMapSeen';
+        try { if (mapNew && !localStorage.getItem(SEEN)) mapNew.hidden = false; } catch (e) {}   // «جديد» until the map is opened once on this device
+        function vwPill(still) {   // the highlight under the chosen view (it slides; the first time it is just there)
+            var b = sw.querySelector('button.on'); if (!pill || !b || !b.offsetWidth) return;
+            pill.classList.toggle('still', !!still);
+            pill.style.width = b.offsetWidth + 'px'; pill.style.transform = 'translateX(' + b.offsetLeft + 'px)';
+            sw.classList.add('has-pill');
+            if (still) { void pill.offsetWidth; pill.classList.remove('still'); }
+        }
+        function vwIn(el) { if (!el) return; el.classList.remove('vw-in'); void el.offsetWidth; el.classList.add('vw-in'); }
+        [grid, document.getElementById('yd'), wrap].forEach(function (el) { if (el) el.addEventListener('animationend', function (e) { if (e.target === el) el.classList.remove('vw-in'); }); });
+        window.addEventListener('resize', function () { vwPill(true); });
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { vwPill(true); });
         var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
         function buildGroups() {
             var g = {}, order = [];
@@ -3581,9 +3609,13 @@ priceLine + '\n' +
             }).join('') : '<div style="grid-column:1/-1;text-align:center;color:#64748b;padding:30px">🔍 ' + (AR ? 'لا توجد نتائج' : 'No results') + '</div>';
         }
         function setView(v, keep) {   // keep: not remembered on this device (3D only, or its fallback)
-            view = v;
+            if (v !== 'map') v = 'cards';
+            var was = view; view = v;
             if (!keep) { try { localStorage.setItem(KEY, v); } catch (e) {} }
             sw.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
+            vwPill(!sw.classList.contains('has-pill'));
+            if (v === 'map' && mapNew && !mapNew.hidden && !keep) { mapNew.hidden = true; try { localStorage.setItem(SEEN, '1'); } catch (e) {} vwPill(true); }
+            if (was !== v) vwIn(v === 'map' ? (document.getElementById('yd') && !document.getElementById('yd').hidden ? document.getElementById('yd') : wrap) : grid);
             grid.classList.toggle('view-list', v === 'list');
             grid.classList.toggle('view-groups', v === 'groups' || v === 'map');
             wrap.classList.toggle('on', v === 'groups' || v === 'map');
