@@ -131,7 +131,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                     if (!$picks) { echo json_encode(['ok' => false, 'error' => 'nocars']); exit; }
                 }
-                $opt = ['photos' => max(0, min(3, (int)($in['photos'] ?? 0))), 'photo_kind' => check_photo_kind($in['photo_kind'] ?? 1) ?: 1, 'questions' => []];
+                $opt = ['photos' => max(0, min(3, (int)($in['photos'] ?? 0))), 'photo_kind' => check_photo_kind($in['photo_kind'] ?? 1) ?: 1, 'questions' => [],
+                        'place' => check_place_norm($in['place'] ?? [])];   // 📍 at the branch, a wider distance, or another place (a storage)
                 if ($shots) { $opt['photos'] = 0; $opt['photo_cars'] = $shots; }   // 📷 the admin chose the cars and what to photograph: nothing at random
                 foreach (array_slice((array)($in['questions'] ?? []), 0, 4) as $q) $opt['questions'][] = ['kind' => ($q['kind'] ?? '') === 'brand' ? 'brand' : 'color', 'key' => mb_substr((string)($q['key'] ?? ''), 0, 100)];
                 $users = array_values(array_unique(array_filter($users)));
@@ -250,7 +251,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$isAdmin && $state === 'present' && $askRow['branch'] !== '') {
                     // 📍 the phone's position when the car is confirmed: far from the branch → not accepted, and it counts as a wrong answer
                     $num = fn($k) => is_numeric($in[$k] ?? null) ? (float)$in[$k] : null;
-                    $loc = check_loc_judge($pdo, (string)$askRow['branch'], $num('lat'), $num('lng'), is_numeric($in['acc'] ?? null) ? (int)round((float)$in['acc']) : null);
+                    $loc = check_loc_judge($pdo, (string)$askRow['branch'], $num('lat'), $num('lng'), is_numeric($in['acc'] ?? null) ? (int)round((float)$in['acc']) : null, check_place($pdo, $cid));
                     if ($loc['flag'] === 'far') {
                         $t = check_far_try($pdo, $uid, $me, $cid, (int)($in['item'] ?? 0), (int)$askRow['car_id'], (string)$askRow['label'], (string)$askRow['branch'], (int)$loc['dist'], (int)$loc['allowed']);
                         echo json_encode(['ok' => false, 'error' => 'far', 'dist' => check_m((int)$loc['dist'], $lang), 'locked' => $t['locked'], 'left' => $t['left'], 'go' => $t['locked'] ? 'transfer_lock.php?lang=' . $lang : '']); exit;
@@ -344,10 +345,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 echo json_encode($r + ['state' => check_time_state($pdo, $cid, $uid)]); exit;
             case 'state':        // their page asks now and then: time left, and the answer to their request
                 if (!sc_access($pdo, $cid, $uid, false)) break;
-                echo json_encode(['ok' => true] + check_time_state($pdo, $cid, $uid)); exit;
+                $pl = check_place($pdo, $cid);
+                echo json_encode(['ok' => true, 'pmode' => $pl['mode'], 'ptext' => check_place_text($pl, $lang)] + check_time_state($pdo, $cid, $uid)); exit;
             case 'time_decide':
                 if (!$isBoss) break;
                 echo json_encode(['ok' => check_time_decide($pdo, (int)($in['req'] ?? 0), !empty($in['yes']), $me)]); exit;
+            case 'place':        // 📍 where the check is done — changed while it runs (or after): the person and the admins are told
+                if (!$isBoss) break;
+                $sp = $pdo->prepare("SELECT status FROM stock_checks WHERE id = ?"); $sp->execute([$cid]);
+                if (!in_array($sp->fetchColumn(), ['active', 'expired'], true)) { echo json_encode(['ok' => false, 'error' => 'closed']); exit; }
+                $r = check_place_set($pdo, $cid, $in['place'] ?? [], $me, true);
+                echo json_encode($r + ['text' => check_place_text($r, $lang)]); exit;
             case 'add_time':
                 if (!$isBoss) break;
                 $until = check_time_add($pdo, $cid, (int)($in['minutes'] ?? 15), $me, 'admin');
@@ -434,6 +442,7 @@ if ($check) {
     $allQ = check_q_list($pdo, (int)$check['id']);
     $pairIds = check_pair_ids($pdo, (int)$check['id']);
     $running = in_array($check['status'], ['active', 'expired'], true);
+    $place = check_place($pdo, (int)$check['id']);   // 📍 where it is done
     $needLoc = $doMode && !$isAdmin && !$needCount && $running && check_loc_needed($pdo, (string)$check['branch']);   // 📍 each car carries where it was confirmed from
     $timeSt = $doMode && !$isAdmin && $running ? check_time_state($pdo, (int)$check['id'], $uid) : null;
     if ($adminView) {
@@ -446,6 +455,24 @@ if ($check) {
     }
 }
 /* 📷 what to photograph, as the admin chooses it (photo_req bits: 1 the chassis plate · 2 the car itself · 3 both) */
+/* 📍 «مكان الجرد»: the same three choices when creating a check and when changing it later */
+$placeEd = function (string $pre, array $p) use ($ar): string {
+    $mode = (string)($p['mode'] ?? '');
+    $opt = fn(string $v, string $ic, string $t, string $sub) => '<button type="button" data-p="' . $v . '" role="radio" aria-checked="' . ($mode === $v ? 'true' : 'false') . '"' . ($mode === $v ? ' class="on"' : '') . '><span class="ic">' . $ic . '</span><b>' . $t . '</b><small>' . $sub . '</small></button>';
+    $h = '<div class="sc-mc sc-plc" id="' . $pre . 'P" role="radiogroup">'
+       . $opt('', '🏢', $ar ? 'في الفرع نفسه' : 'At the branch', $ar ? 'عادي: تُقبل السيارة فقط بالقرب من الفرع' : 'Normal: a car is accepted only near the branch')
+       . $opt('wide', '📏', $ar ? 'مسافة أكبر' : 'A wider distance', $ar ? 'مخزن أو ساحة قريبة: أنت تحدد الأمتار' : 'A storage or yard nearby: you set the metres')
+       . $opt('off', '🏬', $ar ? 'مكان آخر' : 'Another place', $ar ? 'مخزن ليس على الخريطة: بدون شرط القرب، ويُحفظ موقع كل سيارة لك' : 'A storage not on the map: no distance limit, each car\'s position is still kept for you')
+       . '</div>';
+    $m = (int)($p['m'] ?? 0) ?: 1000;
+    $h .= '<div class="sc-plx" id="' . $pre . 'X"' . ($mode === '' ? ' hidden' : '') . '>'
+        . '<div class="sc-plm" id="' . $pre . 'M"' . ($mode === 'wide' ? '' : ' hidden') . '><span>📏 ' . ($ar ? 'المسافة المسموحة من الفرع:' : 'Allowed distance from the branch:') . '</span>';
+    foreach ([500, 1000, 2000, 5000, 10000] as $v) $h .= '<button type="button" class="plc-m' . ($v === $m ? ' on' : '') . '" data-m="' . $v . '">' . ($v < 1000 ? $v . ($ar ? ' م' : ' m') : ($v / 1000) . ($ar ? ' كم' : ' km')) . '</button>';
+    $h .= '<span class="plc-own"><input type="number" class="sc-in sc-num" id="' . $pre . 'Mi" min="200" max="50000" step="100" inputmode="numeric" value="' . $m . '"> ' . ($ar ? 'متر' : 'm') . '</span></div>'
+        . '<input class="sc-in sc-note" id="' . $pre . 'N" maxlength="100" value="' . htmlspecialchars((string)($p['place'] ?? '')) . '" placeholder="' . ($ar ? 'اسم المكان (اختياري) — مثال: المخزن' : 'Name of the place (optional) — e.g. the storage') . '">'
+        . '</div>';
+    return $h;
+};
 $phOpts = function (bool $none = true) use ($ar): string {
     $o = ($none ? [0 => $ar ? '📷 بدون صورة' : '📷 No photo'] : [])
        + [1 => $ar ? '📷 صورة رقم الشاسيه' : '📷 Chassis plate', 2 => $ar ? '🚗 صورة السيارة نفسها' : '🚗 The car itself', 3 => $ar ? '📷+🚗 الاثنين' : '📷+🚗 Both'];
@@ -721,6 +748,18 @@ $ago = function ($s) use ($ar): string {
 .sc-toast.ok{background:#14532d;border:1px solid #22c55e;color:#dcfce7}.sc-toast.bad{background:#450a0a;border:1px solid #ef4444;color:#fee2e2}
 @media (max-width:640px){.sc-xo{grid-template-columns:1fr}.sc-pair-t .h,.sc-pair-t .r{grid-template-columns:minmax(0,1fr) repeat(<?= max(2, count($pairIds ?? [])) ?>,54px)}}
 .sc-mc{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sc-place{margin-top:18px}
+.sc-mc.sc-plc{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sc-plx{display:grid;gap:10px;margin-top:10px}.sc-plx[hidden],.sc-plm[hidden]{display:none}
+.sc-plm{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12.5px;font-weight:800;color:var(--mut)}
+.plc-m{height:34px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--txt);font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.plc-m.on{background:rgba(56,189,248,.18);border-color:rgba(56,189,248,.6);color:#bae6fd}
+.plc-own{display:inline-flex;align-items:center;gap:6px}
+.sc-plnow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(56,189,248,.07);border:1px solid rgba(56,189,248,.3);font-size:13.5px;font-weight:700}
+.sc-plnow small{flex-basis:100%;color:var(--mut);font-size:12px}
+.sc-plbox{margin-top:10px;display:grid;gap:10px}.sc-plbox[hidden]{display:none}
+.sc-pld{margin-bottom:14px;padding:12px 16px;border-radius:14px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.4);color:#bae6fd;font-size:13.5px;font-weight:700;line-height:1.8}
+.sc-pld b{display:block;color:#fff;font-size:14.5px}.sc-pld[hidden]{display:none}
 .sc-mc button{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:12px;align-items:center;text-align:start;padding:14px 16px;border-radius:16px;border:1.5px solid var(--line);background:rgba(255,255,255,.03);color:var(--txt);font:inherit;cursor:pointer;transition:border-color .15s,background .15s}
 .sc-mc .ic{grid-row:span 2;width:44px;height:44px;border-radius:13px;display:grid;place-items:center;font-size:22px;background:rgba(255,255,255,.06)}
 .sc-mc b{font-size:15px;font-weight:900}.sc-mc small{font-size:12px;color:var(--mut);font-weight:700;line-height:1.6}
@@ -767,7 +806,7 @@ $ago = function ($s) use ($ar): string {
 .sc-pk-all button{height:32px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--txt);font:inherit;font-size:12px;font-weight:800;cursor:pointer}
 .sc-pk-load{padding:18px;text-align:center;color:var(--mut);font-weight:800}
 @media (max-width:760px){.sc-form{grid-template-columns:1fr}}
-@media (max-width:560px){.sc-mc{grid-template-columns:1fr}.pk-ask,.pk-ph{grid-column:1 / -1}}
+@media (max-width:560px){.sc-mc,.sc-mc.sc-plc{grid-template-columns:1fr}.pk-ask,.pk-ph{grid-column:1 / -1}}
 </style>
 </head>
 <body>
@@ -916,6 +955,12 @@ $ago = function ($s) use ($ar): string {
                 </div>
             </div>
         </div>
+        <div class="sc-place">
+            <label class="sc-l">📍 <?= $ar ? 'أين يتم الجرد؟' : 'Where is the check done?' ?></label>
+            <?= $placeEd('scPl', ['mode' => '']) ?>
+            <small class="sc-hint"><?= $ar ? 'إذا كانت سيارات الفرع في مخزن أو مكان آخر، اختر «مسافة أكبر» أو «مكان آخر» حتى لا يتوقف النظام عن المكلَّف لأنه بعيد عن الفرع. يمكنك تعديله لاحقاً أثناء الجرد.'
+                                           : 'If the branch\'s cars are in a storage or somewhere else, choose «A wider distance» or «Another place» so the person is not stopped for being away from the branch. You can change it later while the check runs.' ?></small>
+        </div>
         <div class="sc-xq">
             <label class="sc-l">🔢 <?= $ar ? 'أسئلة عدّ إضافية بعد العدد الكلي (اختياري — أنت تختار من الاقتراحات)' : 'Extra count questions after the total (optional — you choose from the suggestions)' ?></label>
             <div class="sc-pk-empty" id="scXqNoB">📍 <?= $ar ? 'اختر الفرع أولاً لتظهر الاقتراحات' : 'Pick the branch first to see the suggestions' ?></div>
@@ -1009,6 +1054,9 @@ $ago = function ($s) use ($ar): string {
     </div>
     <?php endif; ?>
 
+    <?php if ($doMode && !$isAdmin): ?>
+    <div class="sc-pld" id="scPlD"<?= $place['mode'] === '' ? ' hidden' : '' ?>><b>📍 <?= $ar ? 'مكان الجرد' : 'Where the check is done' ?></b><span id="scPlDT"><?= htmlspecialchars(check_place_text($place, $lang)) ?></span></div>
+    <?php endif; ?>
     <?php if ($isPick && (!$doMode || !$needCount)): ?>
     <div class="sc-pickinfo">🎯 <?= $ar ? 'سيارات مختارة: ' . push_ar_cars($cT) . ' — 🔑 ' . ($cT - $nColor) . ' بالشاسيه · 🎨 ' . $nColor . ' باللون' : 'Chosen cars: ' . $cT . ' — 🔑 ' . ($cT - $nColor) . ' by chassis · 🎨 ' . $nColor . ' by colour' ?><?= $adminView && $nPhoto ? ($ar ? ' · 📷 ' . $nPhoto . ' بصور' : ' · 📷 ' . $nPhoto . ' with photos') : '' ?></div>
     <?php endif; ?>
@@ -1060,6 +1108,19 @@ $ago = function ($s) use ($ar): string {
             <?php if (in_array($aid, $lockedIds, true)): ?> 🔒 <button type="button" class="nf-mini" data-unlock="<?= $aid ?>"><?= $ar ? '🔓 فتح النظام' : '🔓 Unlock' ?></button><?php endif; ?></span>
             <?php endforeach; ?>
         </div>
+        <div class="sc-plnow"><span>📍 <b><?= $ar ? 'مكان الجرد:' : 'Check place:' ?></b> <span id="scPlT"><?= htmlspecialchars(check_place_text($place, $lang)) ?></span></span>
+            <?php if ($running): ?><button type="button" class="nf-mini" id="scPlEdit">✏️ <?= $ar ? 'تعديل مكان الجرد' : 'Change the place' ?></button><?php endif; ?>
+            <?php if ($place['mode'] !== '' && $place['by'] !== '' && $place['at'] !== ''): ?><small id="scPlBy">✍️ <?= htmlspecialchars($place['by']) ?> · <?= htmlspecialchars(smart_time_label(strtotime($place['at']), $lang)) ?></small><?php endif; ?>
+        </div>
+        <?php if ($running): ?>
+        <div class="sc-plbox" id="scPlBox" hidden>
+            <?= $placeEd('scPe', $place) ?>
+            <small class="sc-hint"><?= $ar ? 'يصل إشعار للمكلَّف ولك فور الحفظ. عند اختيار «مسافة أكبر» أو «مكان آخر» لا تُحسب عليه السيارات التي رُفضت سابقاً في هذا الجرد لأنها «بعيدة عن الفرع»، وإن توقف النظام عنه بسببها يُفتح له.'
+                                           : 'The person and you are notified as soon as it is saved. With «A wider distance» or «Another place», cars refused earlier in this check as «too far» no longer count against them, and a stop they caused is lifted.' ?></small>
+            <button type="button" class="sc-fin" id="scPlSave">💾 <?= $ar ? 'حفظ وإرسال إشعار' : 'Save and notify' ?></button>
+            <div class="nf-msg" id="scPlMsg"></div>
+        </div>
+        <?php endif; ?>
         <?php if (in_array($check['status'], ['active', 'expired'], true)): ?><button type="button" class="nf-btn ghost" id="scCancel" style="margin-top:8px">✖ <?= $ar ? 'إلغاء الجرد' : 'Cancel check' ?></button><?php endif; ?>
         <?php if ($check['status'] === 'done'): ?><p class="nf-note">✅ <?= $ar ? 'أنهاه ' : 'Finished by ' ?><?= htmlspecialchars((string)$check['finished_by']) ?> · <?= htmlspecialchars((string)$check['finished_at']) ?> — <?= $ar ? 'موجودة ' : 'present ' ?><?= $cP ?> · <?= $ar ? 'غير موجودة ' : 'missing ' ?><?= $cX ?> · <?= $ar ? 'زائدة ' : 'extra ' ?><?= $cE ?></p><?php endif; ?>
         <?php if ($adminView && $running): ?>
@@ -1142,6 +1203,7 @@ $ago = function ($s) use ($ar): string {
                 <?php if ($adminView): $lf = (string)($it['loc_flag'] ?? ''); $kc = $caseOf[(int)$it['id']] ?? null; ?><div class="sc-meta">
                     <?php if ($lf === 'ok'): ?><span class="ok">📍 <?= htmlspecialchars(check_m((int)$it['dist_m'], $lang)) ?></span>
                     <?php elseif ($lf === 'weak'): ?><span class="mid" title="<?= $ar ? 'دقة الموقع ضعيفة' : 'Vague location' ?>">📍 <?= htmlspecialchars(check_m((int)$it['dist_m'], $lang)) ?> ±<?= htmlspecialchars(check_m((int)$it['acc'], $lang)) ?></span>
+                    <?php elseif ($lf === 'free'): ?><span class="mid" title="<?= $ar ? 'أُكّدت من مكان الجرد الآخر' : 'Confirmed from the other check place' ?>">📍 <?= htmlspecialchars(check_m((int)$it['dist_m'], $lang)) ?> · <?= $ar ? 'مكان آخر' : 'other place' ?></span>
                     <?php elseif ($lf === 'none'): ?><span class="bad">📵 <?= $ar ? 'بدون موقع' : 'no location' ?></span><?php endif; ?>
                     <?php $pr = (int)($it['photo_req'] ?? 0); if ($pr): $phDone = (!($pr & 1) || !empty($it['photo'])) && (!($pr & 2) || !empty($it['car_photo'])); ?><span class="ph">📷 <?= ($isSpot || $isPick ? ($ar ? 'صورة مطلوبة: ' : 'photo asked: ') : ($ar ? 'صورة عشوائية: ' : 'random photo: ')) . htmlspecialchars($phNames[$pr] ?? '') ?><?= $phDone ? ' ✓' : '' ?></span><?php endif; ?>
                     <?php if ($kc): ?><span class="case <?= htmlspecialchars((string)$kc['status']) ?>">🔎 <?= htmlspecialchars(($ar ? ['open' => 'تنتظر قرارك', 'found' => 'وُجدت', 'moved' => 'في فرع آخر', 'sold' => 'بيعت ولم تُسجَّل', 'lost' => 'مفقودة'] : ['open' => 'waiting for you', 'found' => 'found', 'moved' => 'at another branch', 'sold' => 'sold, not recorded', 'lost' => 'lost'])[$kc['status']] ?? $kc['status']) ?><?= $kc['decided_by'] ? ' · ' . htmlspecialchars((string)$kc['decided_by']) : '' ?></span><?php endif; ?>
@@ -1186,6 +1248,20 @@ $ago = function ($s) use ($ar): string {
 (function () {
     const CSRF = <?= json_encode($csrf) ?>, AR = <?= json_encode($ar) ?>, CHECK = <?= (int)($check['id'] ?? 0) ?>;
     const $ = id => document.getElementById(id);
+    /* 📍 the «مكان الجرد» choices: returns a reader of what is chosen */
+    const placeUI = pre => {
+        const g = $(pre + 'P'); if (!g) return null;
+        let mode = ((g.querySelector('button.on') || {}).dataset || {}).p || '';
+        const mi = $(pre + 'Mi'), chips = $(pre + 'M').querySelectorAll('.plc-m');
+        g.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+            mode = b.dataset.p;
+            g.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b ? 'true' : 'false'); });
+            $(pre + 'X').hidden = mode === ''; $(pre + 'M').hidden = mode !== 'wide';
+        }));
+        chips.forEach(c => c.addEventListener('click', () => { mi.value = c.dataset.m; chips.forEach(x => x.classList.toggle('on', x === c)); }));
+        mi.addEventListener('input', () => chips.forEach(x => x.classList.toggle('on', +x.dataset.m === +mi.value)));
+        return () => ({ mode, m: Math.max(200, Math.min(50000, +mi.value || 1000)), place: $(pre + 'N').value.trim() });
+    };
     const post = d => fetch(location.pathname, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ csrf: CSRF, check: CHECK, lang: <?= json_encode($lang) ?> }, d)) }).then(r => r.json());
 
     const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1319,6 +1395,7 @@ $ago = function ($s) use ($ar): string {
         }));
         document.querySelectorAll('.sc-t').forEach(t => t.addEventListener('click', () => { mins = +t.dataset.m; $('scMin').value = mins; document.querySelectorAll('.sc-t').forEach(x => x.classList.toggle('on', x === t)); }));
         $('scMin').addEventListener('input', () => { mins = +$('scMin').value; document.querySelectorAll('.sc-t').forEach(x => x.classList.toggle('on', +x.dataset.m === mins)); });
+        const plCreate = placeUI('scPl');
         $('scGo').addEventListener('click', async () => {
             const users = ppl.filter(p => p.classList.contains('on')).map(p => +p.dataset.u), m = $('scMsg');
             if (!branch) { m.textContent = AR ? 'اختر الفرع' : 'Pick the branch'; m.className = 'nf-msg bad'; return; }
@@ -1331,7 +1408,7 @@ $ago = function ($s) use ($ar): string {
             $('scGo').disabled = true;
             const r = await post({ action: 'create', branch, users, minutes: +$('scMin').value || 30, note: $('scNote').value, lock: $('scLock').checked,
                 watch: [...document.querySelectorAll('.sc-w.on')].map(w => +w.dataset.u), mode, picks: mode === 'pick' ? [...picks].map(([car, ask]) => ({ car, ask, photo: shots.get(car) || 0 })) : [],
-                questions: [...qs.values()], photos: mode === 'pick' ? 0 : +$('scPh').value, photo_kind: +$('scPhK').value, double: $('scDbl').checked });
+                questions: [...qs.values()], photos: mode === 'pick' ? 0 : +$('scPh').value, photo_kind: +$('scPhK').value, double: $('scDbl').checked, place: plCreate ? plCreate() : {} });
             if (r.ok) location.href = '?lang=<?= $lang ?>&id=' + r.id;
             else { $('scGo').disabled = false; m.className = 'nf-msg bad';
                 m.textContent = r.error === 'nocars' ? (AR ? 'اختر السيارات المطلوب تأكيدها' : 'Choose the cars to confirm') : r.error === 'gone' ? (AR ? 'السيارات المختارة لم تعد في هذا الفرع — حدّث الصفحة' : 'The chosen cars are no longer at this branch — reload') : '✗ ' + r.error; }
@@ -1434,8 +1511,8 @@ $ago = function ($s) use ($ar): string {
     });
     if (locBtn) locBtn.addEventListener('click', () => { if (locHelp) locHelp.hidden = !locHelp.hidden; });
     if ($('scLocRetry')) $('scLocRetry').addEventListener('click', () => getLoc());
-    const farMsg = r => AR ? '📍 أنت على بعد ' + r.dist + ' من الفرع — لم تُقبل السيارة. اذهب إلى السيارة نفسها ثم أكّدها. مرة أخرى ويتوقف النظام.'
-                           : '📍 You are ' + r.dist + ' from the branch — the car was not accepted. Go to the car itself, then confirm it. Once more and your system stops.';
+    const farMsg = r => AR ? '📍 أنت على بعد ' + r.dist + ' من الفرع — لم تُقبل السيارة. اذهب إلى السيارة نفسها ثم أكّدها. مرة أخرى ويتوقف النظام. إذا كانت السيارات في مخزن أو مكان آخر، اطلب من الإدارة تعديل «مكان الجرد» قبل المتابعة.'
+                           : '📍 You are ' + r.dist + ' from the branch — the car was not accepted. Go to the car itself, then confirm it. Once more and your system stops. If the cars are in a storage or somewhere else, ask management to change «the check place» before going on.';
     const noLocMsg = AR ? '📍 اسمح للهاتف بإرسال الموقع أولاً (التعليمات أعلى الصفحة)' : '📍 Allow the phone to share its location first (see above)';
 
     /* ⏳ more time: ask management — the page follows the answer by itself */
@@ -1471,6 +1548,10 @@ $ago = function ($s) use ($ar): string {
                 if (window.F1App) F1App.sound(yes ? 'ok' : 'bad');
             }
             last = st.req ? st.req.status : '';
+            if (st.ptext !== undefined && $('scPlD')) {   // 📍 the admin changed where the check is done
+                if ($('scPlDT').textContent !== st.ptext && (st.pmode || !$('scPlD').hidden)) toast('📍 ' + st.ptext, true);
+                $('scPlDT').textContent = st.ptext; $('scPlD').hidden = !st.pmode;
+            }
             paintXt(st);
         }, 20000);
     }
@@ -1818,6 +1899,24 @@ $ago = function ($s) use ($ar): string {
         const src = a.getAttribute('href'), i = galItems.findIndex(g => g.src === src);
         if (i >= 0) viewer.open(galItems, i); else viewer.open([{ src, cap: a.textContent.trim() }], 0);
     }));
+    if ($('scPlEdit')) {   // 📍 change where the check is done, while it runs
+        const plRead = placeUI('scPe');
+        $('scPlEdit').addEventListener('click', () => { $('scPlBox').hidden = !$('scPlBox').hidden; if (!$('scPlBox').hidden) $('scPlBox').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+        $('scPlSave').addEventListener('click', async () => {
+            const b = $('scPlSave'), m = $('scPlMsg'), v = plRead();
+            b.disabled = true;
+            const r = await post({ action: 'place', place: v }).catch(() => ({ ok: false }));
+            b.disabled = false;
+            if (!r.ok) { m.className = 'nf-msg bad'; m.textContent = r.error === 'closed' ? (AR ? 'انتهى هذا الجرد — لا يمكن تعديله' : 'This check is over — it cannot be changed') : (AR ? 'تعذّر الحفظ، حاول مرة أخرى' : 'Could not save, try again'); return; }
+            $('scPlT').textContent = r.text;
+            const extra = [];
+            if (r.cleared) extra.push(AR ? '🧹 أُلغيت ' + r.cleared + ' محاولة «بعيد عن الفرع»' : '🧹 ' + r.cleared + ' «too far» answers no longer count');
+            if (r.unlocked && r.unlocked.length) extra.push((AR ? '🔓 فُتح النظام عن: ' : '🔓 Unlocked: ') + r.unlocked.join(AR ? '، ' : ', '));
+            m.className = 'nf-msg ok'; m.textContent = (AR ? '✅ حُفظ وأُرسل الإشعار' : '✅ Saved and notified') + (extra.length ? ' · ' + extra.join(' · ') : '');
+            toast(AR ? '📍 تم تعديل مكان الجرد' : '📍 Check place changed', true);
+            if (r.unlocked && r.unlocked.length) setTimeout(() => location.reload(), 1600);
+        });
+    }
     if ($('scCancel')) $('scCancel').addEventListener('click', async () => { if (!confirm(AR ? 'إلغاء هذا الجرد؟' : 'Cancel this check?')) return; const r = await post({ action: 'cancel' }); if (r.ok) location.reload(); });
 })();
 </script>
