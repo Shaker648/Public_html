@@ -265,73 +265,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     exit;
 }
 
-/* ─── ➕ Add a brand / model / trim (admins only) ───
-   Writes through the system's own connection, so it always lands in the database the pages read.
-   Adapts to the real tables: fills brand_id / name / sort_order / active only where those columns exist,
-   and any other required column without a default gets an empty value. */
-if (empty($_SESSION['csrf_token'])) $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-$pxIsAdmin = ($_SESSION['role'] ?? '') === 'admin';
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_model') {
-    $back = function (string $k, string $v = '') use ($lang): void {
-        header('Location: prices.php?lang=' . urlencode($lang) . '&' . $k . '=' . rawurlencode($v) . '#addModel');
-        exit;
-    };
-    if (!$pxIsAdmin) { http_response_code(403); exit('Access Denied'); }
-    if (!hash_equals((string)$_SESSION['csrf_token'], (string)($_POST['csrf'] ?? ''))) $back('am_err', 'csrf');
-    $clean = fn($v) => mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)$v)), 0, 100);
-    $nb = $clean($_POST['brand'] ?? ''); $nm = $clean($_POST['model'] ?? ''); $nt = $clean($_POST['trim'] ?? '');
-    if ($nb === '' || $nm === '' || $nt === '') $back('am_err', 'empty');
-    $cols = function (string $table) use ($pdo): array {
-        $out = [];
-        foreach ($pdo->query("SHOW COLUMNS FROM `$table`")->fetchAll(PDO::FETCH_ASSOC) as $c) $out[$c['Field']] = $c;
-        return $out;
-    };
-    // a required column we do not know about: an empty value of the right kind
-    $filler = function (array $c): string|int {
-        return preg_match('/int|dec|float|double|bit|bool/i', (string)$c['Type']) ? 0 : (preg_match('/date|time/i', (string)$c['Type']) ? date('Y-m-d H:i:s') : '');
-    };
-    $insert = function (string $table, array $row) use ($pdo, $cols, $filler): int {
-        $have = $cols($table);
-        $row = array_intersect_key($row, $have);
-        foreach ($have as $f => $c) {
-            if (isset($row[$f]) || $c['Null'] === 'YES' || $c['Default'] !== null || stripos((string)$c['Extra'], 'auto_increment') !== false) continue;
-            $row[$f] = $filler($c);
-        }
-        $f = array_keys($row);
-        $pdo->prepare("INSERT INTO `$table` (`" . implode('`,`', $f) . "`) VALUES (" . implode(',', array_fill(0, count($f), '?')) . ")")->execute(array_values($row));
-        return (int)$pdo->lastInsertId();
-    };
-    try {
-        // the brand, spelled as it already is
-        $st = $pdo->prepare("SELECT id, name FROM brands WHERE LOWER(TRIM(name)) = LOWER(?) ORDER BY id LIMIT 1");
-        $st->execute([$nb]);
-        $b = $st->fetch(PDO::FETCH_ASSOC);
-        if (!$b) { $b = ['id' => $insert('brands', ['name' => $nb]), 'name' => $nb]; }
-        $bn = (string)$b['name'];
-        // the model, spelled as it already is under this brand
-        $st = $pdo->prepare("SELECT model_name FROM models WHERE LOWER(TRIM(brand)) = LOWER(?) AND LOWER(TRIM(model_name)) = LOWER(?) LIMIT 1");
-        $st->execute([$bn, $nm]);
-        $nm = (string)($st->fetchColumn() ?: $nm);
-        $mc = $cols('models');
-        $st = $pdo->prepare("SELECT * FROM models WHERE LOWER(TRIM(brand)) = LOWER(?) AND LOWER(TRIM(model_name)) = LOWER(?) AND LOWER(TRIM(trim_name)) = LOWER(?) LIMIT 1");
-        $st->execute([$bn, $nm, $nt]);
-        if ($ex = $st->fetch(PDO::FETCH_ASSOC)) {
-            if (isset($mc['active']) && (int)$ex['active'] !== 1) {   // it was there but hidden: show it again
-                $pdo->prepare("UPDATE models SET active = 1 WHERE id = ?")->execute([(int)$ex['id']]);
-                $back('am_ok', $bn . ' ' . $nm . ' ' . $ex['trim_name']);
-            }
-            $back('am_exists', $bn . ' ' . $nm . ' ' . $ex['trim_name']);
-        }
-        $next = 0;
-        if (isset($mc['sort_order'])) { $q = $pdo->prepare("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM models WHERE brand = ?"); $q->execute([$bn]); $next = (int)$q->fetchColumn(); }
-        $insert('models', ['brand' => $bn, 'brand_id' => (int)$b['id'], 'name' => $nm, 'model_name' => $nm, 'trim_name' => $nt, 'sort_order' => $next, 'active' => 1]);
-        $back('am_ok', $bn . ' ' . $nm . ' ' . $nt);
-    } catch (Throwable $e) {
-        error_log('prices add_model: ' . $e->getMessage());
-        $back('am_err', mb_substr($e->getMessage(), 0, 200));
-    }
-}
-
 /* ─── Handle AJAX Delete Year Row ─── */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'delete_year' && $canEdit) {
     header('Content-Type: application/json');
@@ -1211,44 +1144,6 @@ tr.drag-over-bottom td { border-bottom: 2px solid var(--purple) !important; }
         <button type="submit" class="btn-filter">🔍 <?= $t[$lang]['filter'] ?></button>
     </div>
 </form>
-
-<?php if ($pxIsAdmin):
-    $amBrands = $pdo->query("SELECT name FROM brands ORDER BY name")->fetchAll(PDO::FETCH_COLUMN);
-    $amModels = $pdo->query("SELECT DISTINCT brand, model_name FROM models ORDER BY brand, model_name")->fetchAll(PDO::FETCH_ASSOC);
-    $amA = $lang === 'ar';
-    $amOk = $_GET['am_ok'] ?? null; $amEx = $_GET['am_exists'] ?? null; $amErr = $_GET['am_err'] ?? null; ?>
-<details class="am-card" id="addModel"<?= ($amOk !== null || $amEx !== null || $amErr !== null) ? ' open' : '' ?>>
-    <summary>➕ <?= $amA ? 'إضافة ماركة أو موديل أو فئة جديدة' : 'Add a new brand, model or trim' ?> <small><?= $amA ? 'للأدمن فقط' : 'admins only' ?></small></summary>
-    <?php if ($amOk !== null): ?><div class="am-msg ok">✅ <?= $amA ? 'تمت الإضافة: ' : 'Added: ' ?><b><?= htmlspecialchars($amOk) ?></b> — <?= $amA ? 'تظهر الآن في «إضافة سيارة» وفي هذه الصفحة' : 'it now shows in «Add vehicle» and on this page' ?></div>
-    <?php elseif ($amEx !== null): ?><div class="am-msg">ℹ️ <?= $amA ? 'موجودة من قبل: ' : 'Already there: ' ?><b><?= htmlspecialchars($amEx) ?></b></div>
-    <?php elseif ($amErr !== null): ?><div class="am-msg bad">⚠️ <?= $amErr === 'empty' ? ($amA ? 'اكتب الماركة والموديل والفئة' : 'Fill in the brand, model and trim') : ($amErr === 'csrf' ? ($amA ? 'انتهت صلاحية الصفحة — أعد المحاولة' : 'The page expired — try again') : ($amA ? 'لم تتم الإضافة: ' : 'Not added: ') . htmlspecialchars($amErr)) ?></div><?php endif; ?>
-    <form method="POST" class="am-form" action="prices.php?lang=<?= htmlspecialchars($lang) ?>">
-        <input type="hidden" name="action" value="add_model">
-        <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
-        <label><span>🚘 <?= $amA ? 'الماركة' : 'Brand' ?></span><input name="brand" list="amBrands" required maxlength="100" autocomplete="off" placeholder="Changan"></label>
-        <label><span>🚗 <?= $amA ? 'الموديل' : 'Model' ?></span><input name="model" list="amModels" required maxlength="100" autocomplete="off" placeholder="Eado Plus"></label>
-        <label><span>🏷️ <?= $amA ? 'الفئة' : 'Trim' ?></span><input name="trim" required maxlength="100" autocomplete="off" placeholder="CKD"></label>
-        <button type="submit">➕ <?= $amA ? 'إضافة' : 'Add' ?></button>
-        <datalist id="amBrands"><?php foreach ($amBrands as $x): ?><option value="<?= htmlspecialchars((string)$x) ?>"><?php endforeach; ?></datalist>
-        <datalist id="amModels"><?php foreach ($amModels as $x): ?><option value="<?= htmlspecialchars((string)$x['model_name']) ?>"><?= htmlspecialchars((string)$x['brand']) ?></option><?php endforeach; ?></datalist>
-    </form>
-    <small class="am-hint"><?= $amA ? 'إذا كانت الماركة أو الموديل موجوداً من قبل يُستخدم نفس الاسم كما هو. بعد الإضافة أضف السعر من الجدول بالأسفل.' : 'An existing brand or model keeps its spelling. After adding, set the price in the table below.' ?></small>
-</details>
-<style>
-.am-card{margin:0 0 16px;padding:14px 16px;border-radius:16px;background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.3)}
-.am-card summary{cursor:pointer;font-weight:800;font-size:15px;list-style:none}
-.am-card summary::-webkit-details-marker{display:none}
-.am-card summary small{color:var(--muted,#94a3b8);font-weight:700;font-size:12px;margin-inline-start:6px}
-.am-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:10px;align-items:end;margin-top:12px}
-.am-form label{display:grid;gap:5px;font-size:12.5px;font-weight:800;color:var(--muted,#94a3b8)}
-.am-form input{height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:rgba(2,6,23,.6);color:#f1f5f9;font:inherit;font-size:14px;padding:0 12px;min-width:0}
-.am-form button{height:42px;padding:0 18px;border:0;border-radius:12px;background:#16a34a;color:#fff;font:inherit;font-weight:800;cursor:pointer}
-.am-msg{margin-top:10px;padding:9px 12px;border-radius:10px;background:rgba(148,163,184,.1);font-size:13.5px;font-weight:700}
-.am-msg.ok{background:rgba(34,197,94,.14);color:#bbf7d0}.am-msg.bad{background:rgba(239,68,68,.14);color:#fecaca}
-.am-hint{display:block;margin-top:8px;color:var(--muted,#94a3b8);font-size:12px}
-@media (max-width:640px){.am-form{grid-template-columns:1fr}}
-</style>
-<?php endif; ?>
 
 <!-- ── PRICING TABLE ──────────────────────── -->
 <div class="table-card">
