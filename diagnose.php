@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['do'] ?? '') === 'fix_perms
 $EXPECTED = /*EXPECTED*/[
     'notify_prompt.php' => 'a09ee96e899f8a7da13f272dd2e80008',
     'bottom_nav.php' => '50a16add2eed5078ff203c98972c2467',
-    'app_shell.php' => '94a90c9320cc1008fd6d5307bd82f1e1',
+    'app_shell.php' => 'c03a2b5c19a1a652b94c5ec343d2a97f',
     'app.css' => '8534603acf4b51e44bfd557bb342d060',
     'app.js' => '2a4f59846d479735667a3000ab771932',
     'car_search.php' => '24a503fde2eec6007fd32387dc1387e0',
@@ -57,7 +57,7 @@ $EXPECTED = /*EXPECTED*/[
     'car_peek.php' => '7f3e70528a2ccb2568e3cc7936904a17',
     'my_day.php' => '7007f592a951d091a00f5ad3a94ef675',
     'check_auto.php' => '35acda6a8034e8389b97bc9756379bf5',
-    'devices.php' => 'aa3080275f33907749bfa35c130fadd6',
+    'devices.php' => 'bb45ca81c11103fbfe8e9666a000df4a',
     'devices_helpers.php' => '16e310d01a8991170034bd2fe1c22ff1',
     'loc_ping.php' => '233619574e85394ab171f859cfff8f8a',
     'day_replay.php' => 'd15a47febe750f492374f00cdaf55169',
@@ -73,18 +73,18 @@ $EXPECTED = /*EXPECTED*/[
     'add_vehicle.php' => 'd1718011bdbbedd2274bb50e92cf7e5b',
     'lockdown.php' => 'f2aa9c28b60bb756435e97e0b7163e5c',
     'notify_smart.php' => '191c02f6cc39c0cd6de6ff20f76cbcb5',
-    'push_helpers.php' => '98e73081981511e258789a655f4e5a48',
+    'push_helpers.php' => 'f8fd78434a18b3c62bbf744ff9443d76',
     'notify_act.php' => '6c45f6c33104981ced9f1f3f3996cc54',
     'auth.php' => 'ae6ad838f48f9781f7bf0c7b2dada418',
-    'permissions.php' => 'f6c137bf58fe4f53b0dace69a50c3e35',
-    'permissions_admin.php' => '8f00c197b0159c9cc3f5542f2fbc4a78',
+    'permissions.php' => '723a287c784eab52899d8f011d69d20c',
+    'permissions_admin.php' => 'eff9425b3f37171962680acbe3d71c6f',
     'incoming_cars.php' => 'b67960b37ae61dd4dd86be6b49b8ac1b',
     'receive_shipment.php' => 'a435693a7ae41ac7773e52cb807df536',
     'transfer_lock.php' => '1aafbdf45098be98363d82aeab199a0b',
     'attendance.php' => 'f30453c41a427bc7d66412fc81092c90',
     'attendance_admin.php' => '7bf39922136e55833c987c2e0e86e9c3',
     'notifications_admin.php' => 'fd2449b2f97e41089595d5d2e24371bc',
-    'dashboard.php' => '02d20521fda177d6f1e62efe63612696',
+    'dashboard.php' => 'febb09641ad2800cb3a8abbc432a51bf',
     'prices.php' => '0a1e32c255c2bacab37f16fee0563a23',
     'pricing_helpers.php' => '8a07e7ac7fba1194fd3fce1df9b23d9b',
     'pwa_head.php' => '5bcf1664b82d3459279445d292fbed1f',
@@ -104,13 +104,20 @@ $EXPECTED = /*EXPECTED*/[
     'inv_view.php' => '0ead13597e9de158bd761bc0400f85c2',
     'forecast.php' => 'df29ba3b64131a786d2fa1ab1d62e193',
     'sales_analytics.php' => '7abb7bacce0ccf5ce15dc0488d4ce384',
-    'sold_inventory.php' => '34e46a1e4b7fbfdc23204914d1a14359',
+    'sold_inventory.php' => '9ab7d654c21f67da21f583c7551290d0',
     'transfer_vehicle.php' => 'ae5440b2030b22bc9b2aad1b4597a768',
     'user_activity.php' => '0a1f48f2e1e9486322bee536473ea9cb',
     'weekly_summary.php' => '5bc46ef1f97efd128e57b2e4e2c49831',
 ]/*/EXPECTED*/;
 
-$rows = [];
+$rows = [
+    'installment_helpers.php' => '3187d1bf878f402fa8880a8e0601a002',
+    'finance.php' => 'f655443934dc57eb62df74d5b1bef4ad',
+    'finance_action.php' => '7917c112f171ec4eeaa19cc460d220a7',
+    'finance_lookup.php' => '32a1fde30afb3905e5584cd26e688245',
+    'finance_view.php' => '6e18beaa0efb35a83a131de126f86658',
+    'finance_helpers.php' => '3cd976d310dc28410482520c9915cce8',
+];
 $add = function (string $group, string $name, bool $ok, string $detail) use (&$rows) { $rows[] = [$group, $name, $ok, $detail]; };
 
 /* 1. files */

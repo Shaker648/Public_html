@@ -19,7 +19,7 @@ function app_shell_nav_pages(): array
 {
     return [
         'stock_report.php' => 'report', 'prices.php' => 'prices', 'add_vehicle.php' => 'add',
-        'installments.php' => '', 'incoming_cars.php' => '', 'sold_inventory.php' => '', 'transfer_receive.php' => '',
+        'installments.php' => '', 'finance.php' => '', 'incoming_cars.php' => '', 'sold_inventory.php' => '', 'transfer_receive.php' => '',
         'vehicle_timeline.php' => '', 'sales_analytics.php' => '', 'price_history.php' => '', 'notifications.php' => '',
     ];
 }

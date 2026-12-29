@@ -2344,6 +2344,11 @@ window.addEventListener('submit', function (e) {
                 <span class="mi-icon">🏦</span><?= $lang === 'ar' ? 'التقسيط' : 'Installments' ?>
             </a>
             <?php endif; ?>
+            <?php if (can('page.finance')): ?>
+            <a href="finance.php?lang=<?= $lang ?>" class="more-item">
+                <span class="mi-icon">💳</span><?= $lang === 'ar' ? 'التمويلات' : 'Financing' ?>
+            </a>
+            <?php endif; ?>
             <?php if (can('page.ads')): ?>
             <a href="ads.php?lang=<?= $lang ?>" class="more-item">
                 <span class="mi-icon">📣</span><?= $lang === 'ar' ? 'الإعلانات' : 'Ads' ?>
@@ -2362,7 +2367,7 @@ window.addEventListener('submit', function (e) {
             <a href="#" class="more-item" id="moreTextSize" onclick="event.preventDefault(); if (window.F1App) { F1App.textSize(F1App.isBig() ? 'normal' : 'big'); this.querySelector('b').textContent = F1App.isBig() ? '<?= $lang === 'ar' ? 'كبير' : 'Large' ?>' : '<?= $lang === 'ar' ? 'عادي' : 'Normal' ?>'; }">
                 <span class="mi-icon">🔠</span><?= $lang === 'ar' ? 'حجم الخط' : 'Text size' ?>: <b><?= $lang === 'ar' ? 'عادي' : 'Normal' ?></b>
             </a>
-            <?php if ($isAdmin): ?>
+            <?php if (can('page.devices')): ?>
             <a href="devices.php?lang=<?= $lang ?>" class="more-item">
                 <span class="mi-icon">🔐</span><?= $lang === 'ar' ? 'الأجهزة' : 'Devices' ?>
             </a>

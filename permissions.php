@@ -129,6 +129,12 @@ function perm_catalog(): array
                     'den' => 'Edit the customer name/phone or dealer name a car was sold to',
                     'd' => [1, 0, 0],
                 ],
+                'sold.finance_section' => [
+                    'ar' => 'قسم التمويلات المنتهية في المباعة', 'en' => 'Closed financings on the Sold page',
+                    'dar' => 'رؤية قسم «💳 تمويلات منتهية» داخل صفحة السيارات المباعة (البنك، القرض، العمولة، ومن أنهاها)',
+                    'den' => 'See the "💳 Closed financings" section on the Sold Vehicles page (bank, loan, commission, who closed it)',
+                    'd' => [1, 0, 0],
+                ],
                 'page.sales_analytics' => [
                     'ar' => 'تحليلات المبيعات', 'en' => 'Sales Analytics page',
                     'dar' => 'إحصائيات وتحليلات المبيعات', 'den' => 'Sales statistics and analytics',
@@ -199,6 +205,65 @@ function perm_catalog(): array
                 'page.user_activity' => [
                     'ar' => 'نشاط المستخدمين', 'en' => 'User activity page',
                     'dar' => 'عرض سجل نشاط أي مستخدم', 'den' => 'View any user\'s activity log',
+                    'd' => [1, 0, 0],
+                ],
+                'page.devices' => [
+                    'ar' => 'الأجهزة المسجّلة', 'en' => 'Signed-in devices',
+                    'dar' => 'رؤية الموبايلات والأجهزة التي يُستخدم عليها كل حساب، وتسجيل خروج جهاز أو شخص',
+                    'den' => 'See the phones and computers each account is used on, and sign a device or a person out',
+                    'd' => [1, 0, 0],
+                ],
+            ],
+        ],
+
+        'finance' => [
+            'ar' => 'التمويلات وعمولات البنوك', 'en' => 'Car Financing & Bank Commission', 'icon' => '💳',
+            'perms' => [
+                'page.finance' => [
+                    'ar' => 'صفحة التمويلات', 'en' => 'Financing page',
+                    'dar' => 'فتح صفحة التمويلات ورؤية كل التمويلات المفتوحة: العميل، السيارة، البنك، القرض والعمولة',
+                    'den' => 'Open the financing page and see every open deal: customer, car, bank, loan and commission',
+                    'd' => [1, 0, 0],
+                ],
+                'finance.create' => [
+                    'ar' => 'إضافة تمويل جديد', 'en' => 'Add a new financing',
+                    'dar' => 'تسجيل تمويل: اسم العميل، الشاسيه، البنك، قيمة القرض ونسبة العمولة',
+                    'den' => 'Record a deal: customer name, chassis, bank, loan amount and commission rate',
+                    'd' => [1, 0, 0],
+                ],
+                'finance.edit_commission' => [
+                    'ar' => 'تعديل العمولة', 'en' => 'Edit the commission',
+                    'dar' => 'تغيير نسبة العمولة أو قيمتها أو القرض أو البنك — يُسجَّل من عدّل ومتى',
+                    'den' => 'Change the commission rate or amount, the loan or the bank — who and when is recorded',
+                    'd' => [1, 0, 0],
+                ],
+                'finance.tick' => [
+                    'ar' => 'علامات الاستلام (القرض / العمولة)', 'en' => 'Received ticks (loan / commission)',
+                    'dar' => 'وضع أو إلغاء علامة ✓ أن القرض وصل أو أن العمولة وصلت',
+                    'den' => 'Tick or untick that the loan arrived or that the commission arrived',
+                    'd' => [1, 0, 0],
+                ],
+                'finance.done' => [
+                    'ar' => 'زر «تم» لإنهاء التمويل', 'en' => '"Done" button to close a deal',
+                    'dar' => 'إنهاء التمويل ونقله لقسم التمويلات المنتهية في صفحة المباعة، وإعادة فتحه',
+                    'den' => 'Close a deal and move it to the closed section on the Sold page, and reopen it',
+                    'd' => [1, 0, 0],
+                ],
+                'finance.license_date' => [
+                    'ar' => 'تعديل تاريخ الرخصة', 'en' => 'Change the license date',
+                    'dar' => 'تاريخ الرخصة يُسجَّل تلقائياً يوم حفظ التمويل — هذه الصلاحية تسمح بتغييره',
+                    'den' => 'The license date is set automatically on the day the deal is saved — this allows changing it',
+                    'd' => [1, 0, 0],
+                ],
+                'finance.delete' => [
+                    'ar' => 'حذف تمويل', 'en' => 'Delete a financing',
+                    'dar' => 'حذف التمويل وسجله نهائياً', 'den' => 'Permanently delete a deal and its history',
+                    'd' => [1, 0, 0],
+                ],
+                'finance.banks' => [
+                    'ar' => 'إدارة قائمة البنوك', 'en' => 'Manage the bank list',
+                    'dar' => 'إضافة بنك، تعديل اسمه، أو إخفاؤه — القائمة نفسها تظهر في التقسيط',
+                    'den' => 'Add a bank, rename it, or hide it — the same list is used by Installments',
                     'd' => [1, 0, 0],
                 ],
             ],
@@ -622,39 +687,231 @@ function perm_page_buttons(): array
     ];
 }
 
-function perm_effective(PDO $pdo, int $userId, string $role): array
+/**
+ * What every feature needs in order to work: allowing a feature also allows these
+ * (a button needs the page it opens, a page's tools need the page itself).
+ *   key => [keys it needs]
+ * Card buttons (perm_button_pages) are included. Used by: perm_explain(), both save
+ * handlers in permissions_admin.php, and the auto-toggle script on that page.
+ */
+function perm_requires(): array
+{
+    static $cache = null;
+    if ($cache !== null) return $cache;
+    $req = perm_button_pages();
+    $add = function (array $keys, string $needs) use (&$req) {
+        foreach ($keys as $k) $req[$k] = array_values(array_unique(array_merge($req[$k] ?? [], [$needs])));
+    };
+    $add(['dash.amana_actions'], 'dash.amana_section');
+    $add(['dash.wa_customer_price'], 'dash.wa_customer');
+    $add(['sold.revert', 'sold.edit', 'sold.finance_section'], 'page.sold_inventory');
+    $add(['page.add_user', 'page.edit_user', 'page.reset_user_password', 'action.toggle_user', 'page.user_activity'], 'page.users');
+    $add(['prices.edit', 'prices.trade_price'], 'page.prices');
+    $add(['ads.create', 'ads.close', 'ads.cost', 'ads.platforms'], 'page.ads');
+    $add(['car_images.upload', 'car_images.delete'], 'page.car_images');
+    $add(['installments.create', 'installments.decide', 'installments.view_all', 'installments.delete'], 'page.installments');
+    $add(['finance.create', 'finance.edit_commission', 'finance.tick', 'finance.done', 'finance.license_date', 'finance.delete', 'finance.banks'], 'page.finance');
+    $keys = array_flip(perm_all_keys());
+    foreach ($req as $k => $needs) {                       // never point at a key that is not in the catalog
+        $req[$k] = array_values(array_filter($needs, fn($n) => isset($keys[$n])));
+        if (!isset($keys[$k]) || !$req[$k]) unset($req[$k]);
+    }
+    return $cache = $req;
+}
+
+/**
+ * Apply one layer of overrides ($ov) onto the result, with its links:
+ * a key allowed in this layer also allows what it needs, and a card-button page allowed in
+ * this layer also shows its button — unless this same layer set that other key on purpose.
+ * $src/$via record WHY each key ended up as it is (shown on the permission page).
+ */
+function perm_layer(array &$eff, array &$src, array &$via, array $ov, string $name): void
+{
+    foreach ($ov as $k => $v) {
+        if (!array_key_exists($k, $eff)) continue;          // a key no longer in the catalog: ignored
+        $eff[$k] = (bool)$v; $src[$k] = $name; $via[$k] = '';
+    }
+    $links = perm_requires();
+    foreach (perm_page_buttons() as $pg => $btn) $links[$pg] = array_merge($links[$pg] ?? [], [$btn]);
+    foreach ($links as $k => $needs) {
+        if (empty($ov[$k]) || !array_key_exists($k, $eff)) continue;
+        foreach ($needs as $n) {
+            if (array_key_exists($n, $ov) || !array_key_exists($n, $eff) || $eff[$n]) continue;
+            $eff[$n] = true; $src[$n] = $name . '_link'; $via[$n] = $k;
+        }
+    }
+}
+
+/**
+ * The full answer for one person (or a role, with $userId = 0): every key → allowed?, and why.
+ *   ['eff' => [key => bool], 'src' => [key => default|role|role_link|user|user_link|lock], 'via' => [key => the key that pulled it in]]
+ * Order: built-in default → role override (+ its links) → user override (+ its links) → safety locks.
+ */
+function perm_explain(PDO $pdo, int $userId, string $role): array
 {
     $defaults = perm_defaults();
     $eff = $defaults[$role] ?? $defaults['sales'];   // unknown role = safest defaults
-    foreach (perm_role_overrides($pdo, $role) as $k => $v) {
-        if (array_key_exists($k, $eff)) $eff[$k] = $v;
+    $src = array_fill_keys(array_keys($eff), 'default');
+    $via = array_fill_keys(array_keys($eff), '');
+    perm_layer($eff, $src, $via, perm_role_overrides($pdo, $role), 'role');
+    if ($userId > 0) perm_layer($eff, $src, $via, perm_user_overrides($pdo, $userId), 'user');
+    $locked = perm_apply_locks($eff, $role);
+    foreach (array_keys($locked) as $k) if (perm_key_locked($k, $role)) { $src[$k] = 'lock'; $via[$k] = ''; }
+    return ['eff' => $locked, 'src' => $src, 'via' => $via];
+}
+
+/** Is this key locked (always allowed) for this role? */
+function perm_key_locked(string $key, string $role): bool
+{
+    static $locks = null;
+    if ($locks === null) {
+        $locks = [];
+        foreach (perm_catalog() as $g) foreach ($g['perms'] as $k => $p) if (!empty($p['locked'])) $locks[$k] = $p['locked'];
     }
-    $userOv = perm_user_overrides($pdo, $userId);
-    foreach ($userOv as $k => $v) {
-        if (array_key_exists($k, $eff)) $eff[$k] = $v;
-    }
-    // button and page go together for this person: allowing either one gives both
-    // (unless the other one was denied for them on purpose)
-    foreach (perm_button_pages() as $btn => $pages) {
-        if (!empty($userOv[$btn])) {
-            foreach ($pages as $pg) if (!array_key_exists($pg, $userOv) && array_key_exists($pg, $eff)) $eff[$pg] = true;
-        }
-    }
-    foreach (perm_page_buttons() as $pg => $btn) {
-        if (!empty($userOv[$pg]) && !array_key_exists($btn, $userOv) && array_key_exists($btn, $eff)) $eff[$btn] = true;
-    }
-    return perm_apply_locks($eff, $role);
+    $l = $locks[$key] ?? '';
+    return $l === 'all' || ($l === 'admin' && $role === 'admin');
+}
+
+function perm_effective(PDO $pdo, int $userId, string $role): array
+{
+    return perm_explain($pdo, $userId, $role)['eff'];
 }
 
 /** Effective permissions for a role WITHOUT user overrides (used by the admin UI). */
 function perm_effective_role(PDO $pdo, string $role): array
 {
-    $defaults = perm_defaults();
-    $eff = $defaults[$role] ?? $defaults['sales'];
-    foreach (perm_role_overrides($pdo, $role) as $k => $v) {
-        if (array_key_exists($k, $eff)) $eff[$k] = $v;
+    return perm_explain($pdo, 0, $role)['eff'];
+}
+
+/** Change log of the permission page (who changed what, when). Auto-created. */
+function perm_audit_ensure(PDO $pdo): bool
+{
+    static $ok = null;
+    if ($ok !== null) return $ok;
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS perm_audit (
+                id          INT AUTO_INCREMENT PRIMARY KEY,
+                at          TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                by_user     VARCHAR(255) NOT NULL,
+                action      VARCHAR(20)  NOT NULL,
+                target_type VARCHAR(10)  NOT NULL,
+                target      VARCHAR(64)  NOT NULL,
+                target_name VARCHAR(255) NOT NULL DEFAULT '',
+                perm_key    VARCHAR(64)  NOT NULL DEFAULT '',
+                old_value   VARCHAR(20)  NULL,
+                new_value   VARCHAR(20)  NULL,
+                INDEX idx_at (at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        return $ok = true;
+    } catch (Throwable $e) {
+        error_log('permissions: audit table failed: ' . $e->getMessage());
+        return $ok = false;
     }
-    return perm_apply_locks($eff, $role);
+}
+
+/** Write audit lines: $changes = [key => [old, new]]. Never breaks the save. */
+function perm_audit_write(PDO $pdo, string $by, string $action, string $type, string $target, string $targetName, array $changes): void
+{
+    if (!perm_audit_ensure($pdo)) return;
+    try {
+        $ins = $pdo->prepare("INSERT INTO perm_audit (by_user, action, target_type, target, target_name, perm_key, old_value, new_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        if (!$changes) { $ins->execute([$by, $action, $type, $target, $targetName, '', null, null]); return; }
+        foreach ($changes as $k => [$old, $new]) $ins->execute([$by, $action, $type, $target, $targetName, $k, $old, $new]);
+    } catch (Throwable $e) {
+        error_log('permissions: audit write failed: ' . $e->getMessage());
+    }
+}
+
+/**
+ * What every person concerned by a save can do, taken before and after it:
+ *   perm_snapshot($pdo, 'manager')  → every active user of that role
+ *   perm_snapshot($pdo, '', 12)     → that one user
+ * Returns [user id => ['u' => username, 'r' => role, 'eff' => [key => bool]]].
+ */
+function perm_snapshot(PDO $pdo, string $role = '', int $userId = 0): array
+{
+    $out = [];
+    try {
+        if ($userId > 0) { $st = $pdo->prepare("SELECT id, username, role FROM users WHERE id = ?"); $st->execute([$userId]); }
+        else             { $st = $pdo->prepare("SELECT id, username, role FROM users WHERE role = ? AND active = 1"); $st->execute([$role]); }
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $u) {
+            $out[(int)$u['id']] = ['u' => (string)$u['username'], 'r' => (string)$u['role'], 'eff' => perm_effective($pdo, (int)$u['id'], (string)$u['role'])];
+        }
+    } catch (Throwable $e) {
+        error_log('permissions: snapshot failed: ' . $e->getMessage());
+    }
+    return $out;
+}
+
+/**
+ * After a save on the permissions page, tell the people concerned (phone + inbox + in-app popup):
+ *   • each person whose permissions really changed → 'perm_mine' with their own list (allowed / no longer allowed)
+ *   • the admins → 'perm_changed' with a summary; an admin who already got their own list is not told twice
+ * Who receives each one can be changed on notifications_admin.php (🛡️ Security).
+ *   $target  = ['role' => …, 'user' => username, 'user_id' => …]
+ *   $roleChg = for a role: [key => [old, new]] of the role itself (told to the admins even if nobody is in that role)
+ * Returns the usernames told (shown in the confirmation). Never breaks the save.
+ */
+function perm_notify_change(PDO $pdo, string $actor, string $type, array $target, array $before, array $after,
+                            array $roleChg = [], string $how = 'save', string $from = ''): array
+{
+    try {
+        require_once __DIR__ . '/push_helpers.php';
+        if (!function_exists('notify_event')) return [];
+        $keys = perm_all_keys();
+        $diff = [];        // user id => [username, on keys, off keys]
+        foreach ($after as $id => $a) {
+            $b = $before[$id]['eff'] ?? null;
+            if ($b === null) continue;
+            $on = $off = [];
+            foreach ($keys as $k) {
+                $was = !empty($b[$k]); $now = !empty($a['eff'][$k]);
+                if ($was !== $now) { if ($now) $on[] = $k; else $off[] = $k; }
+            }
+            if ($on || $off) $diff[(int)$id] = [$a['u'], $on, $off];
+        }
+        if (!$diff && !$roleChg) return [];
+
+        $users = [];
+        foreach ($pdo->query("SELECT id, username, role FROM users WHERE active = 1") as $u) $users[(int)$u['id']] = $u;
+        $base = ['actor' => $actor, 'target' => $type, 'role' => (string)($target['role'] ?? ''), 'user' => (string)($target['user'] ?? ''),
+                 'user_id' => (int)($target['user_id'] ?? 0), 'how' => $how, 'from' => $from, 'self_too' => true];
+        $rules = notify_rules($pdo);
+
+        // 1) each person: their own changes
+        $mine = $rules['perm_mine'] ?? ['on' => false, 'owner' => false, 'minus' => []];
+        $told = [];
+        foreach ($diff as $id => [$u, $on, $off]) {
+            notify_event($pdo, 'perm_mine', $base + ['owners' => [$u], 'on' => $on, 'off' => $off]);
+            if ($mine['on'] && $mine['owner'] && isset($users[$id]) && !in_array($id, $mine['minus'], true)) $told[] = $u;
+        }
+
+        // 2) the admins: one summary — a role: what changed in the role + who it touched; a person: their change
+        if ($type === 'role') {
+            $on = $off = [];
+            foreach ($roleChg as $k => [, $new]) { if ($new === 'allow') $on[] = $k; else $off[] = $k; }
+            if (!$on && !$off) foreach ($diff as [, $o, $f]) { $on = array_merge($on, $o); $off = array_merge($off, $f); }
+            $sum = ['on' => array_values(array_unique($on)), 'off' => array_values(array_unique($off)), 'affects' => array_values(array_column($diff, 0))];
+        } else {
+            $first = reset($diff);
+            $sum = ['on' => $first[1], 'off' => $first[2]];
+        }
+        notify_event($pdo, 'perm_changed', $base + $sum + ['skip' => $told]);
+
+        $adm = $rules['perm_changed'] ?? ['on' => false];
+        if ($adm['on']) {
+            foreach ($users as $id => $u) {
+                $in = (in_array($u['role'], $adm['roles'], true) || in_array($id, $adm['plus'], true)) && !in_array($id, $adm['minus'], true);
+                if ($in && !in_array($u['username'], $told, true)) $told[] = (string)$u['username'];
+            }
+        }
+        return $told;
+    } catch (Throwable $e) {
+        error_log('permissions: notify failed: ' . $e->getMessage());
+        return [];
+    }
 }
 
 /** Permission check for the CURRENTLY LOGGED-IN user. */
