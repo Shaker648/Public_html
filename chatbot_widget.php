@@ -1114,7 +1114,7 @@ const F1CChat = {
     load3d() {
         if (window.F1C3D || document.getElementById('f1c3dScript')) return;
         const sc = document.createElement('script');
-        sc.id = 'f1c3dScript'; sc.src = 'robot3d.js?v=1'; sc.async = true;
+        sc.id = 'f1c3dScript'; sc.src = 'robot3d.js?v=<?= (int)@filemtime(__DIR__ . '/robot3d.js') ?>';   /* a new upload is never served from a phone's cache */ sc.async = true;
         sc.onerror = () => dispatchEvent(new Event('f1c3d-fail'));     // file missing → the CSS robot stays
         document.head.appendChild(sc);
     },

@@ -426,6 +426,7 @@ html[dir=rtl] .input-wrap input{padding:1.15rem 3.1rem .35rem 3.2rem;text-align:
 @media (max-height:720px) and (min-width:981px){ .showcar{height:130px} .tags{display:none} }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.05ms!important}}
 </style>
+<?php /* 🎄 the season's look, only while it is on (season.php; without that file: nothing) */ if (is_file(__DIR__ . '/season.php')) { try { require_once __DIR__ . '/season.php'; echo season_login($lang), "\n"; } catch (Throwable $e) {} } ?>
 </head>
 <body class="<?= $prefill !== '' && $lastUser !== '' && $typedUser === '' ? 'has-me' : '' ?>">
 

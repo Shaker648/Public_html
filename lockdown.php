@@ -301,6 +301,11 @@ window.addEventListener('error', function (e) {
 .iv-sw button.on{border-color:rgba(56,189,248,.7);background:rgba(56,189,248,.12);color:#e0f2fe;box-shadow:0 0 0 3px rgba(56,189,248,.12)}
 .iv-sw button small{display:block;margin-top:2px;font-size:11px;font-weight:700;color:var(--mut)}
 .iv-sw button:disabled{opacity:.6;cursor:wait}
+.iv-sw.s3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sz-now{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:rgba(148,163,184,.08);font-size:13px;font-weight:800;line-height:1.7}.sz-now.is-on{background:rgba(34,197,94,.1);color:#bbf7d0}
+.sz-until{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:13.5px;font-weight:800}.sz-until input{height:42px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:#0b1426;color:var(--txt);font:inherit;font-size:14px;color-scheme:dark}
+.sz-look a{display:inline-block;margin:8px 0 0 8px;padding:7px 13px;border-radius:999px;border:1px solid var(--line);color:var(--txt);text-decoration:none;font-weight:800}
+@media (max-width:560px){.iv-sw.s3{grid-template-columns:1fr}}
 .su-tab .ld-o.on{border-color:rgba(56,189,248,.6);background:rgba(56,189,248,.08)}.su-tab .ld-o input{accent-color:#38bdf8}
 .su-grp{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .su-grp button,.su-m button{height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--txt);font:inherit;font-size:12.5px;font-weight:800;cursor:pointer}
@@ -529,7 +534,7 @@ window.addEventListener('error', function (e) {
     </section>
     <?php if ($isAdmin): ?>
     <!-- 📲 «تحديث النظام»: admins only — out of the way at the very bottom of the page, folded, faint -->
-    <div class="su-hide"><button type="button" id="suOpen" aria-expanded="false" aria-controls="suPanel">📲 <?= $ar ? 'تحديث النظام' : 'System update' ?><?= $updLive ? ' · ' . $updLive : '' ?></button><button type="button" id="ivOpen" aria-expanded="false" aria-controls="ivPanel">🧊 <?= $ar ? 'عرض المخزون' : 'Stock view' ?></button></div>
+    <div class="su-hide"><button type="button" id="suOpen" aria-expanded="false" aria-controls="suPanel">📲 <?= $ar ? 'تحديث النظام' : 'System update' ?><?= $updLive ? ' · ' . $updLive : '' ?></button><button type="button" id="ivOpen" aria-expanded="false" aria-controls="ivPanel">🧊 <?= $ar ? 'عرض المخزون' : 'Stock view' ?></button><?php $sz = function_exists('season_state') ? season_state($pdo) : null; /* 🎄 season.php: without that file, no switch */ if ($sz): ?><button type="button" id="szOpen" aria-expanded="false" aria-controls="szPanel">🎄 <?= $ar ? 'زينة رأس السنة' : 'Holiday look' ?></button><?php endif; ?></div>
     <?php $iv3d = !function_exists('push_setting') || push_setting($pdo, 'inv_3d_only', '1') === '1'; ?>
     <div id="ivPanel" class="su-tab" hidden>
     <section class="nf-card">
@@ -560,6 +565,50 @@ window.addEventListener('error', function (e) {
         }));
     })();
     </script>
+    <?php if ($sz): $szToday = date('Y-m-d'); $szDay = $sz['until'] >= $szToday ? $sz['until'] : ''; ?>
+    <div id="szPanel" class="su-tab" hidden>
+    <section class="nf-card">
+        <h2>🎄 <?= $ar ? 'زينة رأس السنة وعيد الميلاد — للجميع' : 'The New Year and Christmas look — for everyone' ?></h2>
+        <p class="nf-note"><?= $ar ? 'أضواء وثلج وعدّ تنازلي وشجرة في ساحة الفروع. هي طبقة فوق النظام ولا تغيّر الصفحات نفسها: بعد آخر يوم يرجع شكل النظام كما كان وحده، بدون رفع أي ملف. ولا تظهر أبداً في إيقاف النظام أو الجرد أو الرسائل الإلزامية.'
+                                      : 'Lights, snow, a countdown and a tree in the branches\' yard. It is a layer over the system and changes none of its pages: after the last day the system looks the way it always did, with nothing to upload. It never shows on a stopped system, a stock check or a message that must be read.' ?></p>
+        <p class="sz-now" id="szNow"></p>
+        <div class="iv-sw s3" role="group">
+            <button type="button" data-sz="all">🎄 <?= $ar ? 'كل النظام' : 'Whole system' ?><small><?= $ar ? 'الرئيسية كاملة، ولمسة خفيفة في باقي الصفحات' : 'all of it on the dashboard, a light touch elsewhere' ?></small></button>
+            <button type="button" data-sz="dash">🏠 <?= $ar ? 'الرئيسية فقط' : 'Dashboard only' ?><small><?= $ar ? 'باقي الصفحات بشكلها العادي' : 'the other pages as usual' ?></small></button>
+            <button type="button" data-sz="off">✖ <?= $ar ? 'إيقاف' : 'Off' ?><small><?= $ar ? 'الشكل الأصلي الآن للجميع' : 'the original look now, for everyone' ?></small></button>
+        </div>
+        <label class="sz-until"><span>📅 <?= $ar ? 'آخر يوم' : 'Last day' ?></span><input type="date" id="szUntil" value="<?= htmlspecialchars($szDay) ?>" min="<?= $szToday ?>" max="<?= date('Y-m-d', strtotime('+60 days')) ?>"></label>
+        <p class="nf-note sz-look"><?= $ar ? 'شاهدها على جهازك أنت فقط:' : 'See it on your own screen only:' ?>
+            <a href="dashboard.php?lang=<?= $lang ?>&season=count">⏳ <?= $ar ? 'العدّ التنازلي' : 'The countdown' ?></a><a href="dashboard.php?lang=<?= $lang ?>&season=ny">🎆 <?= $ar ? 'ليلة رأس السنة' : 'New Year\'s night' ?></a><a href="dashboard.php?lang=<?= $lang ?>&season=xmas">🎄 <?= $ar ? 'عيد الميلاد' : 'Christmas' ?></a></p>
+        <div class="nf-msg" id="szMsg" role="status"></div>
+    </section>
+    </div>
+    <script>
+    (function () {   // 🎄 the season's switch (season.php): folded at the bottom like the others
+        const AR = <?= json_encode($ar) ?>, CSRF = <?= json_encode($csrf) ?>, panel = document.getElementById('szPanel'), fold = document.getElementById('szOpen'), msg = document.getElementById('szMsg'), day = document.getElementById('szUntil');
+        let mode = <?= json_encode($sz['mode']) ?>, on = <?= json_encode((bool)$sz['on']) ?>, until = <?= json_encode($sz['until']) ?>;
+        const btns = [...panel.querySelectorAll('[data-sz]')], nice = d => { const x = new Date(d + 'T12:00:00'); return x.toLocaleDateString(AR ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); };
+        const paint = () => {
+            btns.forEach(b => { const me = on ? b.dataset.sz === mode : b.dataset.sz === 'off'; b.classList.toggle('on', me); b.setAttribute('aria-pressed', me ? 'true' : 'false'); });
+            const n = document.getElementById('szNow'); n.classList.toggle('is-on', on);
+            n.textContent = on ? (AR ? (mode === 'all' ? '🟢 تعمل الآن في كل النظام' : '🟢 تعمل الآن في الرئيسية فقط') + ' — آخر يوم: ' + nice(until) + '، ثم يرجع الشكل الأصلي وحده' : (mode === 'all' ? '🟢 On now, on the whole system' : '🟢 On now, on the dashboard only') + ' — last day: ' + nice(until) + ', then the original look returns by itself')
+                : (AR ? '⚪ متوقفة — النظام بشكله الأصلي' : '⚪ Off — the system has its original look');
+        };
+        const save = async (m, d) => {
+            btns.forEach(x => { x.disabled = true; }); day.disabled = true;
+            let r = null;
+            try { r = await (await fetch('season.php', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ csrf: CSRF, mode: m, until: d }) })).json(); } catch (e) {}
+            btns.forEach(x => { x.disabled = false; }); day.disabled = false;
+            if (r && r.ok) { mode = r.mode; on = r.on; until = r.until; if (on) day.value = until; paint(); msg.className = 'nf-msg ok'; msg.textContent = AR ? '✓ تم الحفظ — يظهر عند فتح أي صفحة' : '✓ Saved — it shows on the next page opened'; }
+            else { msg.className = 'nf-msg bad'; msg.textContent = r && r.error === 'date' ? (AR ? 'اختر آخر يوم أولاً (من اليوم حتى 60 يوماً)' : 'Choose the last day first (from today, up to 60 days)') : (AR ? 'تعذّر الحفظ — حدّث الصفحة وحاول مرة أخرى' : 'Could not save — refresh and try again'); }
+        };
+        fold.addEventListener('click', () => { panel.hidden = !panel.hidden; fold.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true'); if (!panel.hidden) fold.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+        btns.forEach(b => b.addEventListener('click', () => { if (!b.classList.contains('on')) save(b.dataset.sz, b.dataset.sz === 'off' ? (day.value || until) : day.value); }));
+        day.addEventListener('change', () => { if (on && day.value) save(mode, day.value); });
+        paint();
+    })();
+    </script>
+    <?php endif; ?>
     <div id="suPanel" class="su-tab" hidden>
     <section class="nf-card">
         <h2>📲 <?= $ar ? 'تثبيت تحديث جديد' : 'Install a new update' ?></h2>

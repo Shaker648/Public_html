@@ -74,6 +74,7 @@ function app_shell_inject(string $html): string
         if (isset($nav[$page]) && strpos($html, 'class="bn2"') === false && strpos($html, 'bottom-nav') === false && ($body = strripos($html, '</body>')) !== false) {
             $html = substr($html, 0, $body) . app_shell_nav($nav[$page], $lang) . substr($html, $body);
         }
+        if (function_exists('season_inject')) $html = season_inject($html, $page, $lang);   // 🎄 the season's look, only while it is on (season.php)
     } catch (Throwable $e) { error_log('app_shell: ' . $e->getMessage()); }
     return $html;
 }
@@ -83,5 +84,7 @@ function app_shell_start(): void
     static $on = false;
     if ($on || PHP_SAPI === 'cli') return;
     $on = true;
+    // 🎄 season.php: read here, while the page still has its database connection. Without that file: nothing
+    if (is_file(__DIR__ . '/season.php')) { try { require_once __DIR__ . '/season.php'; season_state(($GLOBALS['pdo'] ?? null) instanceof PDO ? $GLOBALS['pdo'] : null); } catch (Throwable $e) { error_log('season: ' . $e->getMessage()); } }
     ob_start('app_shell_inject');
 }
