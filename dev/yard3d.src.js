@@ -29,7 +29,7 @@
  *     .replay(events, onStep)         «ما تحرّك اليوم» driven in the yard → Promise · .stop()
  *     .counts()                       { all, res, old, road, isNew }
  *     .pause(on)  .destroy()
- *     .snow(on) .season(false)        only while «زينة رأس السنة» is on (season.php): the falling snow · back to the everyday yard
+ *     .snowing() .season(false)       only while «زينة رأس السنة» is on (season.php): is its snow falling · back to the everyday yard
  *
  * 🎄 The season: when the page carries window.F1Season (season.php adds it, for its days only), dress() puts a lit tree in the
  * square, lights round every branch, snow, and a gift bow on the reserved cars, and the live events drive round the tree.
@@ -296,7 +296,7 @@ function create(el, opts = {}) {
        screen; the names and signs are left where they are (nothing else moved). After a while with no finger on it the snow
        rests (the lights go on). A phone that cannot keep up: the lights only. */
     let sraf = 0, sLast = 0, sTimer = 0, sUntil = 0, sSlow = [], snowOff = reduced();
-    try { if (localStorage.getItem('f1cSnow') === 'off') snowOff = true; } catch (e) {}
+    if (SZ && SZ.snow === false) snowOff = true;   // the admin's «❄️ تساقط الثلج» is off, for everyone
     { const nv = navigator, ios = /iP(hone|ad|od)/.test(nv.userAgent) || (nv.platform === 'MacIntel' && nv.maxTouchPoints > 1); if ((!ios && (nv.hardwareConcurrency || 4) < 4) || (nv.deviceMemory && nv.deviceMemory < 2)) snowOff = true; }
     const decoSees = () => deco && !gone && !paused && !lost && !offscreen && !document.hidden;
     function decoClock(now) {
@@ -943,7 +943,6 @@ function create(el, opts = {}) {
         live,
         idle(on) { offscreen = !!on; if (!on) decoWake(); },
         snowing() { return !!(deco && deco.snow && deco.snow.visible && !snowOff); },
-        snow(on) { snowOff = !on || reduced(); if (on) { sUntil = 0; decoWake(); } invalidate(); },   // «❄️ الثلج» in «المزيد», this device
         season(on) { SZ = on || null; if (lastData) set(lastData); },   // the season is over while the page is open: the everyday yard
         inset(px) { insetPx = Math.max(0, px | 0); resize(); },
         numbers(map) { numOf = map ? new Map(Object.keys(map).map(k => [+k, +map[k] || 0])) : null; applyNums(); },

@@ -303,6 +303,9 @@ window.addEventListener('error', function (e) {
 .iv-sw button:disabled{opacity:.6;cursor:wait}
 .iv-sw.s3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .sz-now{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:rgba(148,163,184,.08);font-size:13px;font-weight:800;line-height:1.7}.sz-now.is-on{background:rgba(34,197,94,.1);color:#bbf7d0}
+.sz-row{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:14px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.04);font-size:14px;font-weight:900;cursor:pointer}.sz-row small{display:block;margin-top:2px;font-size:11.5px;font-weight:700;line-height:1.6;color:var(--mut)}.sz-row.dim{opacity:.5;cursor:default}
+.sz-tg{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:52px;height:31px;margin:0;border-radius:999px;background:rgba(148,163,184,.32);cursor:pointer;transition:background .2s}.sz-tg::after{content:'';position:absolute;top:3px;inset-inline-start:3px;width:25px;height:25px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(2,6,23,.4);transition:inset-inline-start .2s}
+.sz-tg:checked{background:#22c55e}.sz-tg:checked::after{inset-inline-start:24px}.sz-tg:disabled{cursor:default}.sz-tg:focus-visible{outline:2px solid #7dd3fc;outline-offset:2px}
 .sz-until{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:13.5px;font-weight:800}.sz-until input{height:42px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:#0b1426;color:var(--txt);font:inherit;font-size:14px;color-scheme:dark}
 .sz-look a{display:inline-block;margin:8px 0 0 8px;padding:7px 13px;border-radius:999px;border:1px solid var(--line);color:var(--txt);text-decoration:none;font-weight:800}
 @media (max-width:560px){.iv-sw.s3{grid-template-columns:1fr}}
@@ -577,6 +580,7 @@ window.addEventListener('error', function (e) {
             <button type="button" data-sz="dash">🏠 <?= $ar ? 'الرئيسية فقط' : 'Dashboard only' ?><small><?= $ar ? 'باقي الصفحات بشكلها العادي' : 'the other pages as usual' ?></small></button>
             <button type="button" data-sz="off">✖ <?= $ar ? 'إيقاف' : 'Off' ?><small><?= $ar ? 'الشكل الأصلي الآن للجميع' : 'the original look now, for everyone' ?></small></button>
         </div>
+        <label class="sz-row" id="szSnowL"><span>❄️ <?= $ar ? 'تساقط الثلج' : 'Falling snow' ?><small><?= $ar ? 'للجميع وعلى كل الأجهزة — الأضواء والشجرة والعدّ التنازلي تبقى' : 'for everyone, on every device — the lights, the tree and the countdown stay' ?></small></span><input type="checkbox" role="switch" class="sz-tg" id="szSnow"<?= $sz['snow'] ? ' checked' : '' ?>></label>
         <label class="sz-until"><span>📅 <?= $ar ? 'آخر يوم' : 'Last day' ?></span><input type="date" id="szUntil" value="<?= htmlspecialchars($szDay) ?>" min="<?= $szToday ?>" max="<?= date('Y-m-d', strtotime('+60 days')) ?>"></label>
         <p class="nf-note sz-look"><?= $ar ? 'شاهدها على جهازك أنت فقط:' : 'See it on your own screen only:' ?>
             <a href="dashboard.php?lang=<?= $lang ?>&season=count">⏳ <?= $ar ? 'العدّ التنازلي' : 'The countdown' ?></a><a href="dashboard.php?lang=<?= $lang ?>&season=ny">🎆 <?= $ar ? 'ليلة رأس السنة' : 'New Year\'s night' ?></a><a href="dashboard.php?lang=<?= $lang ?>&season=xmas">🎄 <?= $ar ? 'عيد الميلاد' : 'Christmas' ?></a></p>
@@ -585,26 +589,28 @@ window.addEventListener('error', function (e) {
     </div>
     <script>
     (function () {   // 🎄 the season's switch (season.php): folded at the bottom like the others
-        const AR = <?= json_encode($ar) ?>, CSRF = <?= json_encode($csrf) ?>, panel = document.getElementById('szPanel'), fold = document.getElementById('szOpen'), msg = document.getElementById('szMsg'), day = document.getElementById('szUntil');
-        let mode = <?= json_encode($sz['mode']) ?>, on = <?= json_encode((bool)$sz['on']) ?>, until = <?= json_encode($sz['until']) ?>;
+        const AR = <?= json_encode($ar) ?>, CSRF = <?= json_encode($csrf) ?>, panel = document.getElementById('szPanel'), fold = document.getElementById('szOpen'), msg = document.getElementById('szMsg'), day = document.getElementById('szUntil'), snowSw = document.getElementById('szSnow');
+        let snow = <?= json_encode((bool)$sz['snow']) ?>, mode = <?= json_encode($sz['mode']) ?>, on = <?= json_encode((bool)$sz['on']) ?>, until = <?= json_encode($sz['until']) ?>;
         const btns = [...panel.querySelectorAll('[data-sz]')], nice = d => { const x = new Date(d + 'T12:00:00'); return x.toLocaleDateString(AR ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); };
         const paint = () => {
             btns.forEach(b => { const me = on ? b.dataset.sz === mode : b.dataset.sz === 'off'; b.classList.toggle('on', me); b.setAttribute('aria-pressed', me ? 'true' : 'false'); });
             const n = document.getElementById('szNow'); n.classList.toggle('is-on', on);
             n.textContent = on ? (AR ? (mode === 'all' ? '🟢 تعمل الآن في كل النظام' : '🟢 تعمل الآن في الرئيسية فقط') + ' — آخر يوم: ' + nice(until) + '، ثم يرجع الشكل الأصلي وحده' : (mode === 'all' ? '🟢 On now, on the whole system' : '🟢 On now, on the dashboard only') + ' — last day: ' + nice(until) + ', then the original look returns by itself')
                 : (AR ? '⚪ متوقفة — النظام بشكله الأصلي' : '⚪ Off — the system has its original look');
+            snowSw.checked = snow; snowSw.disabled = !on; document.getElementById('szSnowL').classList.toggle('dim', !on);   // nothing on: no snow to choose
         };
-        const save = async (m, d) => {
-            btns.forEach(x => { x.disabled = true; }); day.disabled = true;
+        const save = async (m, d, sn = snow, say = '') => {
+            btns.forEach(x => { x.disabled = true; }); day.disabled = snowSw.disabled = true;
             let r = null;
-            try { r = await (await fetch('season.php', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ csrf: CSRF, mode: m, until: d }) })).json(); } catch (e) {}
+            try { r = await (await fetch('season.php', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ csrf: CSRF, mode: m, until: d, snow: sn }) })).json(); } catch (e) {}
             btns.forEach(x => { x.disabled = false; }); day.disabled = false;
-            if (r && r.ok) { mode = r.mode; on = r.on; until = r.until; if (on) day.value = until; paint(); msg.className = 'nf-msg ok'; msg.textContent = AR ? '✓ تم الحفظ — يظهر عند فتح أي صفحة' : '✓ Saved — it shows on the next page opened'; }
-            else { msg.className = 'nf-msg bad'; msg.textContent = r && r.error === 'date' ? (AR ? 'اختر آخر يوم أولاً (من اليوم حتى 60 يوماً)' : 'Choose the last day first (from today, up to 60 days)') : (AR ? 'تعذّر الحفظ — حدّث الصفحة وحاول مرة أخرى' : 'Could not save — refresh and try again'); }
+            if (r && r.ok) { mode = r.mode; on = r.on; until = r.until; snow = r.snow !== false; if (on) day.value = until; paint(); msg.className = 'nf-msg ok'; msg.textContent = say || (AR ? '✓ تم الحفظ — يظهر عند فتح أي صفحة' : '✓ Saved — it shows on the next page opened'); }
+            else { paint(); msg.className = 'nf-msg bad'; msg.textContent = r && r.error === 'date' ? (AR ? 'اختر آخر يوم أولاً (من اليوم حتى 60 يوماً)' : 'Choose the last day first (from today, up to 60 days)') : (AR ? 'تعذّر الحفظ — حدّث الصفحة وحاول مرة أخرى' : 'Could not save — refresh and try again'); }
         };
         fold.addEventListener('click', () => { panel.hidden = !panel.hidden; fold.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true'); if (!panel.hidden) fold.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
         btns.forEach(b => b.addEventListener('click', () => { if (!b.classList.contains('on')) save(b.dataset.sz, b.dataset.sz === 'off' ? (day.value || until) : day.value); }));
         day.addEventListener('change', () => { if (on && day.value) save(mode, day.value); });
+        snowSw.addEventListener('change', () => { const v = snowSw.checked; save(mode, until, v, AR ? (v ? '✓ تم — الثلج يتساقط عند الجميع مع فتح أي صفحة' : '✓ تم — توقف الثلج عند الجميع مع فتح أي صفحة') : (v ? '✓ Done — it snows for everyone from the next page opened' : '✓ Done — no snow for anyone from the next page opened')); });
         paint();
     })();
     </script>

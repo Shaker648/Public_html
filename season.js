@@ -8,7 +8,8 @@
  *
  * It watches the clock itself: a page left open changes from the countdown to the greeting, to Christmas, and back
  * to the system's own look when the last day ends. The snow draws about 30 times a second, only while the page is
- * looked at; a weak phone gets the lights without it, and «❄️ الثلج» in «المزيد» stops it on one device.
+ * looked at; a weak phone gets the lights without it, and the admin can switch it off for everyone
+ * («❄️ تساقط الثلج», with the season's own switch at the bottom of the stop-system page).
  * Nothing here takes a tap away from the page, and an error in it never reaches the page.
  */
 (function () {
@@ -111,7 +112,7 @@
 
     /* ── snow falling ── */
     var snow = null;
-    function snowWanted() { return !calm && !weak() && get('f1cSnow') !== 'off'; }
+    function snowWanted() { return S.snow !== false && !calm && !weak(); }
     function snowStart() {
         if (snow || !snowWanted()) return;
         var c = D.createElement('canvas'); c.id = 'szSnow'; c.setAttribute('aria-hidden', 'true'); D.body.appendChild(c);
@@ -147,7 +148,6 @@
         size(); window.addEventListener('resize', size, { passive: true }); D.addEventListener('visibilitychange', vis); vis();
         snow = { stop: function () { stop = true; cancelAnimationFrame(raf); window.removeEventListener('resize', size); D.removeEventListener('visibilitychange', vis); c.remove(); snow = null; } };
     }
-    function snowToggle(on) { put('f1cSnow', on ? 'on' : 'off'); if (on) snowStart(); else if (snow) snow.stop(); safe(function () { if (window.F1Yard && F1Yard.last && F1Yard.last.snow) F1Yard.last.snow(on); }); }
 
     /* ── fireworks: for a few seconds the page goes dark like the night, and the first one opens into the year.
        (a small one, without the dark, answers a tap on the card) Nothing under it stops working. ── */
@@ -269,13 +269,6 @@
             if (typeof F1CChat === 'undefined' || !Array.isArray(F1CChat.MSGS)) return;
             var w = AR ? ['🎄 كل عام وأنت بخير!', '⭐ عام ' + S.year + ' سعيد — بالتوفيق في كل بيعة', '🎁 كل سيارة محجوزة عليها شريط هدية في ساحة الفروع — هل لاحظتها؟'] : ['🎄 Season\'s greetings!', '⭐ Have a great ' + S.year, '🎁 Reserved cars wear a gift bow in the yard — seen them?'];
             var old = F1CChat.MSGS; F1CChat.MSGS = old.concat(w, w.slice(0, 2)); undo.push(function () { F1CChat.MSGS = old; });
-        });
-        safe(function () {   // «❄️ الثلج» in «المزيد»: this device only
-            var after = $('moreSound'); if (!after || calm || weak()) return;
-            var a = D.createElement('a'); a.href = '#'; a.className = 'more-item'; a.id = 'moreSnow'; a.innerHTML = '<span class="mi-icon">❄️</span>' + (AR ? 'الثلج' : 'Snow') + ': <b></b>';
-            var on = function () { return get('f1cSnow') !== 'off'; }, say = function () { a.querySelector('b').textContent = AR ? (on() ? 'تشغيل' : 'إيقاف') : (on() ? 'On' : 'Off'); }; say();
-            a.addEventListener('click', function (e) { e.preventDefault(); snowToggle(!on()); say(); });
-            after.parentNode.insertBefore(a, after.nextSibling); made.push(a);
         });
         if (ph === 'ny') setTimeout(celebrate, 1400);
     }

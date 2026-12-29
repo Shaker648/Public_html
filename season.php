@@ -16,7 +16,8 @@
  *   season_state($pdo)              what is on now (read once per page)
  *   season_inject($html, $page, …)  adds it to a finished page — called by app_shell.php
  *   season_login($lang)             the tags for the sign-in page — called by index.php
- *   POST season.php {csrf, mode: all|dash|off, until: Y-m-d}  the admin's switch → {ok, on, mode, until}
+ *   POST season.php {csrf, mode: all|dash|off, until: Y-m-d, snow: true|false}  the admin's switch → {ok, on, mode, until, snow}
+ *                                   (snow: the falling snow, for everyone — the lights and the rest stay)
  *   dashboard.php?season=count|ny|xmas   a look at any moment of it, for the admin only
  *
  * The choice is kept in the settings table (key «season»). The drawing is in season.css and season.js; the yard's
@@ -36,7 +37,7 @@ function season_date($d): string
 }
 
 /**
- * What is on now: ['on', 'mode', 'until', 'year' (the new one), 't' => the moments, in seconds].
+ * What is on now: ['on', 'mode', 'until', 'snow', 'year' (the new one), 't' => the moments, in seconds].
  * $pdo null: what was read before on this page (or, with nothing read, the season's own dates).
  */
 function season_state(?PDO $pdo = null, bool $fresh = false): array
@@ -60,7 +61,7 @@ function season_state(?PDO $pdo = null, bool $fresh = false): array
           'xm' => $at($year . '-01-06'), 'xme' => $at($year . '-01-08'),              // Christmas in Egypt, 7 January (and its eve)
           'end' => $at((new DateTimeImmutable($until, $tz))->modify('+1 day')->format('Y-m-d'))];
     $files = is_file(__DIR__ . '/season.css') && is_file(__DIR__ . '/season.js');   // an upload half done: nothing at all, rather than half of it
-    return $s = ['on' => $files && $mode !== 'off' && time() < $t['end'], 'mode' => $mode, 'until' => $until, 'year' => $year, 't' => $t];
+    return $s = ['on' => $files && $mode !== 'off' && time() < $t['end'], 'mode' => $mode, 'until' => $until, 'snow' => !empty($set['snow'] ?? true), 'year' => $year, 't' => $t];
 }
 
 /** count = before the new year · ny = the new year is here · xmas = Christmas. */
@@ -89,7 +90,7 @@ function season_kind(string $page, array $s, string $preview = ''): string
 function season_tags(string $kind, array $s, string $lang, string $preview = ''): string
 {
     $v = fn(string $f): string => $f . '?v=' . (int)@filemtime(__DIR__ . '/' . $f);   // a new upload is never served from a phone's cache
-    $cfg = ['kind' => $kind, 'ar' => $lang !== 'en', 'year' => $s['year'], 'now' => (int)round(microtime(true) * 1000),
+    $cfg = ['kind' => $kind, 'ar' => $lang !== 'en', 'snow' => $s['snow'], 'year' => $s['year'], 'now' => (int)round(microtime(true) * 1000),
             't' => array_map(fn(int $x): int => $x * 1000, $s['t']), 'preview' => $preview];
     if ($kind === 'full') $cfg += ['me' => (string)($_SESSION['username'] ?? ''), 'yard' => true, 'hat' => true];
     return '<link rel="stylesheet" id="szCss" href="' . $v('season.css') . '">'
@@ -210,8 +211,9 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) {
     if (!in_array($mode, ['all', 'dash', 'off'], true)) { echo json_encode(['ok' => false, 'error' => 'mode']); exit; }
     if ($until === '' || ($mode !== 'off' && ($until < $today || $until > $far))) { echo json_encode(['ok' => false, 'error' => 'date']); exit; }
     try {
-        push_setting_set($pdo, 'season', json_encode(['mode' => $mode, 'until' => $until]), (string)($_SESSION['username'] ?? 'admin'));
+        $snow = array_key_exists('snow', $in) ? !empty($in['snow']) : season_state($pdo, true)['snow'];   // not sent: as it was
+        push_setting_set($pdo, 'season', json_encode(['mode' => $mode, 'until' => $until, 'snow' => $snow]), (string)($_SESSION['username'] ?? 'admin'));
         $s = season_state($pdo, true);
-        echo json_encode(['ok' => true, 'on' => $s['on'], 'mode' => $s['mode'], 'until' => $s['until']]);
+        echo json_encode(['ok' => true, 'on' => $s['on'], 'mode' => $s['mode'], 'until' => $s['until'], 'snow' => $s['snow']]);
     } catch (Throwable $e) { error_log('season: ' . $e->getMessage()); echo json_encode(['ok' => false]); }
 }
