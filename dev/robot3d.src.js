@@ -1,4 +1,4 @@
-/* Source of robot3d.js. Rebuild (Node): npm i esbuild three@0.186.1 && npx esbuild dev/robot3d.src.js --bundle --minify --format=iife --target=es2019 --legal-comments=eof --outfile=robot3d.js */
+/* Source of robot3d.js. Rebuild (Node): npm i esbuild@0.28.2 three@0.186.1 && npx esbuild dev/robot3d.src.js --bundle --minify --format=iife --target=es2019 --legal-comments=eof --outfile=robot3d.js */
 /*
  * robot3d.js — the First 1 Car assistant as a real 3D robot (Three.js, bundled).
  *
@@ -42,6 +42,24 @@ function heartShape() {
     s.bezierCurveTo(-.65, -.05, -.45, -.3, 0, -.55); s.bezierCurveTo(.45, -.3, .65, -.05, .65, .15);
     s.bezierCurveTo(.65, .15, .65, .5, .3, .5); s.bezierCurveTo(.05, .5, 0, .25, 0, .25);
     return s;
+}
+
+/* 🎄 a red hat with a white brim, its tip bent over to one side, in place of the antenna */
+function santaHat(head, instead) {
+    instead.forEach(o => { o.visible = false; });
+    const red = new THREE.MeshStandardMaterial({ color: '#ad0c15', roughness: 0.72, metalness: 0 }), fur = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, metalness: 0, emissive: '#93a7cf', emissiveIntensity: 0.16 });
+    const curve = new THREE.CatmullRomCurve3([[0, 0.98, 0], [-0.02, 1.3, 0], [0.1, 1.56, 0], [0.38, 1.66, 0.02], [0.62, 1.5, 0.05], [0.7, 1.24, 0.08]].map(p => new THREE.Vector3(...p)));
+    const N = 22, M = 26, pos = [], idx = [], z = new THREE.Vector3(0, 0, 1);
+    for (let i = 0; i <= N; i++) {
+        const u = i / N, c = curve.getPoint(u), t = curve.getTangent(u), n = new THREE.Vector3().crossVectors(z, t).normalize(), r = 0.5 * Math.pow(1 - u, 0.72) * (1 - 0.1 * Math.sin(u * 9)) + 0.05;
+        for (let j = 0; j < M; j++) { const a = j / M * Math.PI * 2; pos.push(c.x + n.x * Math.cos(a) * r, c.y + n.y * Math.cos(a) * r, c.z + Math.sin(a) * r * 0.92); }
+        if (i) for (let j = 0; j < M; j++) { const a = (i - 1) * M + j, b = (i - 1) * M + (j + 1) % M, d = i * M + j, e = i * M + (j + 1) % M; idx.push(a, b, d, b, e, d); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    red.side = THREE.DoubleSide;
+    const brim = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.115, 12, 34), fur); brim.rotation.x = Math.PI / 2; brim.scale.set(1.08, 0.94, 1.1); brim.position.y = 0.99;
+    const pom = new THREE.Mesh(new THREE.SphereGeometry(0.15, 18, 14), fur); pom.position.set(0.71, 1.16, 0.08);
+    const hat = new THREE.Group(); hat.add(new THREE.Mesh(g, red), brim, pom); hat.rotation.z = 0.07; head.add(hat);
 }
 
 /* per-device switch: localStorage f1c3d = 'off' (always the flat robot) | 'force' (3D, skip the speed check) */
@@ -143,6 +161,7 @@ export function create(host, opts = {}) {
     const orbiter = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), neon(new THREE.Color('#fde047')));
     headPivot.add(orbiter);
     const orbGlow = glow(new THREE.Color('#fde047'), 0.2, 0.9); headPivot.add(orbGlow);
+    if (window.F1Season && window.F1Season.hat) santaHat(headPivot, [antStick, antBall, antGlow, orbiter, orbGlow]);   // 🎄 only while the season is on (season.php)
 
     /* ── neck + torso ── */
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.14, 24), dark);

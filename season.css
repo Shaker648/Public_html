@@ -1,0 +1,138 @@
+/*
+ * season.css — how «زينة رأس السنة» looks (added by season.php only while the season is on; season.js draws the moving parts).
+ * Everything here is under .sz (put on <html> by season.php): without it, not one rule touches a page.
+ */
+.sz { --sz-gold:#fcd34d; --sz-snow:#f8fafc; }
+
+/* ── the string of lights at the top of every page: a wire with its bulbs, and three layers of glow that come and go ── */
+.sz-gar { position:absolute; top:env(safe-area-inset-top, 0px); left:0; right:0; height:38px; z-index:4; pointer-events:none; overflow:hidden; }
+.sz-gar svg { position:absolute; top:0; left:0; width:100%; height:100%; display:block; }
+.sz-gar .gl { opacity:.3; animation:szTw 3.4s ease-in-out infinite; will-change:opacity; }
+.sz-gar .gl.g1 { animation-delay:-1.13s; } .sz-gar .gl.g2 { animation-delay:-2.27s; }
+@keyframes szTw { 0%, 100% { opacity:.22; } 42%, 62% { opacity:1; } }
+
+/* ── snow lying on an edge (a card, the bottom bar) ── */
+.sz-cap { position:absolute; left:0; top:-9px; width:100%; height:28px; pointer-events:none; overflow:visible; z-index:1; filter:drop-shadow(0 2px 2px rgba(2,6,23,.45)); }
+.sz-cap path { transform-origin:50% 9px; animation:szPile 2.6s cubic-bezier(.2,.8,.3,1) both; }
+@keyframes szPile { from { transform:scaleY(.05); opacity:0; } }
+
+/* ── the snow, in front of the page and never in the way of a finger ── */
+#szSnow { position:fixed; top:0; left:0; width:100%; height:100%; z-index:5; pointer-events:none; }
+
+/* ── the bottom bar: snow along its top, and «إضافة سيارة» hangs like a bauble ── */
+.sz .bottom-nav.nv2 .sz-cap, .sz .bn2 .sz-cap { top:-10px; z-index:0; }
+.sz .nv-fab, .sz .bn-fab { position:relative; }
+.sz .nv-fab::before, .sz .bn-fab::before { content:''; position:absolute; top:-10px; left:50%; width:16px; height:9px; margin-left:-8px; border-radius:4px 4px 2px 2px;
+  background:linear-gradient(90deg,#b45309,#fde68a 45%,#d97706); box-shadow:0 1px 2px rgba(2,6,23,.6); }
+.sz .nv-fab::after, .sz .bn-fab::after { content:''; position:absolute; top:-18px; left:50%; width:10px; height:10px; margin-left:-5px; border:2px solid #fbbf24; border-radius:50%; box-sizing:border-box;
+  -webkit-mask-image:linear-gradient(#000 75%,transparent 76%); mask-image:linear-gradient(#000 75%,transparent 76%); }
+.sz .nv-fab, .sz .bn-fab { background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.62) 0 7%,rgba(255,255,255,0) 24%), linear-gradient(135deg,#22c55e,#16a34a 50%,#9333ea) !important; }
+
+/* ── the hat on the logo, and on the flat robot ── */
+.sz-full .logo { position:relative; }
+.sz-hat { position:absolute; pointer-events:none; z-index:2; filter:drop-shadow(0 2px 3px rgba(2,6,23,.55)); }
+.sz-hat svg { display:block; width:100%; height:100%; overflow:visible; }
+.logo .sz-hat { width:58%; height:auto; top:-34%; }
+.sz-rhat { width:46px; left:50%; margin-left:-20px; top:-23px; }
+#f1c-chat-bubble.f1c-has3d .sz-rhat { display:none; }
+
+/* ═════════ the dashboard's card ═════════ */
+.sz-card { position:relative; display:flex; align-items:stretch; min-height:116px; margin:0 0 12px; border-radius:20px; isolation:isolate; cursor:pointer; color:#fff;
+  -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none;
+  box-shadow:0 14px 34px rgba(2,6,23,.5); }
+.sz-in { position:absolute; inset:0; z-index:-1; overflow:hidden; border-radius:inherit; border:1px solid rgba(252,211,77,.3); background:linear-gradient(180deg,#081029 0%,#12224f 46%,#2d4c8a 100%); }
+.sz-card > .sz-cap { z-index:1; }
+.sz-card[hidden] { display:none; }
+.sz-sky { position:absolute; inset:0;
+  background-image:radial-gradient(1.2px 1.2px at 12% 22%,#fff,transparent),radial-gradient(1px 1px at 24% 46%,#cfe0ff,transparent),radial-gradient(1.3px 1.3px at 38% 16%,#fff,transparent),
+    radial-gradient(1px 1px at 52% 34%,#fff,transparent),radial-gradient(1.2px 1.2px at 66% 14%,#fde68a,transparent),radial-gradient(1px 1px at 79% 40%,#fff,transparent),radial-gradient(1.3px 1.3px at 91% 20%,#fff,transparent); }
+.sz-moon { position:absolute; top:15px; inset-inline-end:37%; width:20px; height:20px; border-radius:50%; background:radial-gradient(circle at 38% 36%,#fffbeb,#fde68a 60%,#f5c542); box-shadow:0 0 22px 7px rgba(253,230,138,.3); }
+.sz-hill { position:absolute; left:0; width:100%; display:block; }
+.sz-hill.b { bottom:14px; height:44px; fill:#6d92cf; opacity:.55; }
+.sz-hill.f { bottom:0; height:30px; fill:#eef4fd; }
+.sz-pines { position:absolute; inset:0; }
+.sz-pines svg { position:absolute; bottom:17px; width:calc(30px * var(--s)); height:calc(39px * var(--s)); fill:#0e4a33; filter:drop-shadow(0 -1px 0 rgba(226,238,255,.55)); }
+.sz-pines .tr { fill:#4a2c14; }
+
+/* the car with its tree: it drives in once, and parks beside the words (towards them) */
+.sz-car { position:absolute; inset-inline-end:8px; bottom:3px; width:146px; z-index:1; filter:drop-shadow(0 6px 6px rgba(2,6,23,.45)); }
+.sz-car svg { display:block; width:100%; height:auto; overflow:visible; }
+html[dir="ltr"] .sz-car svg { transform:scaleX(-1); }
+.sz-car.in { animation:szIn 2.1s cubic-bezier(.16,.84,.34,1) both; }
+@keyframes szIn { from { transform:translateX(-190px); } }
+html[dir="ltr"] .sz-car.in { animation-name:szInL; }
+@keyframes szInL { from { transform:translateX(190px); } }
+.sz-car.go { animation:szGo 3.4s cubic-bezier(.5,0,.3,1) both; }
+@keyframes szGo { 0% { transform:none; } 8% { transform:translateX(-6px); } 48% { transform:translateX(110vw); } 48.01% { transform:translateX(-220px); } 100% { transform:none; } }
+html[dir="ltr"] .sz-car.go { animation-name:szGoL; }
+@keyframes szGoL { 0% { transform:none; } 8% { transform:translateX(6px); } 48% { transform:translateX(-110vw); } 48.01% { transform:translateX(220px); } 100% { transform:none; } }
+.sz-car .wh { transform-box:fill-box; transform-origin:center; }
+.sz-car.in .wh, .sz-car.go .wh { animation:szWh .5s linear 4; }
+.sz-car.go .wh { animation-iteration-count:7; }
+@keyframes szWh { to { transform:rotate(360deg); } }
+.sz-tb { animation:szBlink 2.2s steps(1) infinite; } .sz-tb.b { animation-delay:-1.1s; }
+@keyframes szBlink { 0% { opacity:1; } 50% { opacity:.35; } }
+
+/* the words */
+.sz-tx { position:relative; z-index:2; display:flex; flex-direction:column; justify-content:center; padding:12px 16px 14px; min-width:0; max-width:calc(100% - 128px); }
+.sz-lb { display:block; margin:0 0 7px; font-size:14px; font-weight:800; color:#fef3c7; line-height:1.2; text-shadow:0 1px 3px rgba(2,6,23,.6); }
+.sz-lb b { color:var(--sz-gold); font-weight:900; font-size:17px; }
+.sz-cd { display:flex; gap:5px; }
+.sz-cd span { width:44px; padding:5px 0 5px; border-radius:12px; text-align:center; background:rgba(4,9,28,.66); border:1px solid rgba(255,255,255,.16); box-shadow:inset 0 1px 0 rgba(255,255,255,.08); }
+.sz-cd b { display:block; font-size:22px; line-height:1.15; font-weight:900; font-variant-numeric:tabular-nums; color:#fff; }
+.sz-cd b.t { animation:szTick .24s ease-out; }
+@keyframes szTick { from { transform:translateY(-16%); opacity:.55; } }
+.sz-cd i { display:block; font-size:10px; line-height:1.3; font-weight:800; font-style:normal; color:#fde68a; }
+.sz-hi b { display:block; font-size:22px; line-height:1.35; font-weight:900; color:#fffbeb; text-shadow:0 2px 8px rgba(2,6,23,.65); }
+.sz-hi small { display:block; font-size:12.5px; line-height:1.5; font-weight:700; color:#dbe7ff; text-shadow:0 1px 4px rgba(2,6,23,.75); }
+.sz-yr { display:block; font-size:34px; line-height:1; font-weight:900; letter-spacing:.02em; font-variant-numeric:tabular-nums; margin-bottom:4px;
+  background:linear-gradient(180deg,#fffbeb 8%,#fde047 45%,#f59e0b 92%); -webkit-background-clip:text; background-clip:text; color:transparent; filter:drop-shadow(0 2px 5px rgba(2,6,23,.6)); }
+.sz-hi, .sz-yr, .sz-cdw { display:none; }
+.ph-count .sz-cdw { display:block; }
+.ph-ny .sz-hi, .ph-xmas .sz-hi { display:block; }
+.ph-ny .sz-yr { display:block; order:-1; }
+.ph-ny .xm, .ph-xmas .ny { display:none !important; }
+.sz-x { position:absolute; top:0; inset-inline-end:0; z-index:3; width:40px; height:40px; border:0; padding:0; background:none; color:rgba(255,255,255,.72); font:inherit; font-size:13px; font-weight:900; cursor:pointer; }
+.sz-x:hover, .sz-x:focus-visible { color:#fff; }
+
+@media (min-width:700px) {
+  .sz-card { min-height:132px; border-radius:22px; margin-bottom:16px; }
+  .sz-tx { padding:16px 26px 18px; max-width:none; }
+  .sz-lb { font-size:16px; } .sz-lb b { font-size:21px; }
+  .sz-cd { gap:8px; } .sz-cd span { width:60px; border-radius:14px; } .sz-cd b { font-size:30px; } .sz-cd i { font-size:11.5px; }
+  .sz-hi b { font-size:32px; } .sz-hi small { font-size:15px; } .sz-yr { font-size:46px; }
+  .sz-car { width:196px; inset-inline-end:34px; bottom:4px; }
+  .sz-hill.b { height:56px; } .sz-hill.f { height:34px; }
+  .sz-pines svg { bottom:20px; width:calc(44px * var(--s)); height:calc(58px * var(--s)); }
+  .sz-moon { width:28px; height:28px; inset-inline-end:44%; }
+}
+@media (max-width:699px) { .sz-pines svg:nth-child(n+5) { display:none; } }
+@media (max-width:350px) { .sz-car { width:112px; } .sz-tx { padding-inline:12px 6px; max-width:none; } .sz-cd span { width:39px; } .sz-cd b { font-size:19px; } .sz-hi b { font-size:18px; } }
+
+/* ═════════ the moment itself: ten seconds, then the fireworks (over everything, and nothing under it stops working) ═════════ */
+#szFw { position:fixed; top:0; left:0; width:100%; height:100%; z-index:9500; pointer-events:none; }
+#szFw.night { background:radial-gradient(120% 90% at 50% 34%,rgba(10,18,52,.86),rgba(2,5,18,.94)); animation:szNight .7s ease-out both; transition:opacity .9s ease-in; }
+#szFw.night.out { opacity:0; }
+@keyframes szNight { from { opacity:0; } }
+.sz-say { position:fixed; left:0; right:0; top:calc(33% + min(18vw, 15vh, 130px)); z-index:9501; pointer-events:none; text-align:center; font-weight:900; font-size:clamp(26px,7vw,54px); line-height:1.4; color:#fffbeb; padding:0 16px;
+  text-shadow:0 2px 6px rgba(2,6,23,.9), 0 0 34px rgba(253,224,71,.55); opacity:0; animation:szSay 5.2s ease-out 1.8s both; }
+@keyframes szSay { 0% { opacity:0; transform:translateY(16px) scale(.94); } 12%, 78% { opacity:1; transform:none; } 100% { opacity:0; transform:translateY(-10px); } }
+.sz-ten { position:fixed; inset:0; z-index:9502; pointer-events:none; display:grid; place-items:center; background:radial-gradient(circle at 50% 50%,rgba(3,8,30,.88),rgba(2,6,23,.66) 60%,rgba(2,6,23,.5)); animation:szNight .6s ease-out both; }
+.sz-ten b { font-weight:900; font-size:min(52vw,320px); line-height:1; font-variant-numeric:tabular-nums; color:#fde047; text-shadow:0 6px 30px rgba(2,6,23,.95), 0 0 80px rgba(250,204,21,.55); }
+.sz-ten b.t { animation:szTen 1s cubic-bezier(.15,.8,.3,1) both; }
+@keyframes szTen { 0% { transform:scale(1.7); opacity:0; } 22% { transform:scale(1); opacity:1; } 80% { opacity:1; } 100% { transform:scale(.86); opacity:.1; } }
+
+.sz-pv { position:fixed; z-index:9600; left:50%; top:calc(8px + env(safe-area-inset-top, 0px)); transform:translateX(-50%); padding:8px 15px; border-radius:999px; font-size:12.5px; font-weight:800; white-space:nowrap; color:#0b1020; background:#fde68a; text-decoration:none; box-shadow:0 8px 22px rgba(2,6,23,.6); }
+
+/* ═════════ the sign-in page ═════════ */
+.sz-login .card .sz-cap { transform:translateZ(1px); }
+.sz-login .stack .sz-hat { width:58%; left:23%; top:-13%; transition:opacity .3s; }
+.sz-login .robot.is-car .sz-hat { opacity:0; }
+.sz-greet { display:inline-flex; align-items:center; gap:7px; margin:10px auto 0; padding:6px 14px; border-radius:999px; font-size:13px; font-weight:800; color:#fef3c7;
+  background:linear-gradient(135deg,rgba(185,28,28,.42),rgba(21,128,61,.42)); border:1px solid rgba(252,211,77,.4); }
+
+/* someone who asked their phone for less motion: the lights stay lit, nothing moves */
+@media (prefers-reduced-motion: reduce) {
+  .sz-gar .gl { animation:none; opacity:.8; } .sz-cap path, .sz-car.in, .sz-car.go, .sz-car .wh, .sz-tb, .sz-cd b.t { animation:none !important; }
+}
+@media print { .sz-gar, .sz-cap, .sz-card, .sz-hat, #szSnow, #szFw, .sz-say, .sz-ten, .sz-pv { display:none !important; } }

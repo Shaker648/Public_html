@@ -1,4 +1,4 @@
-/* Source of yard3d.js. Rebuild (Node): npm i esbuild three@0.186.1 && npx esbuild dev/yard3d.src.js --bundle --minify --format=iife --target=es2019 --legal-comments=eof --outfile=yard3d.js */
+/* Source of yard3d.js. Rebuild (Node): npm i esbuild@0.25.0 three@0.186.1 && npx esbuild dev/yard3d.src.js --bundle --minify --format=iife --target=es2019 --legal-comments=eof --outfile=yard3d.js */
 /*
  * yard3d.js — «ساحة الفروع ثلاثية الأبعاد»: the dashboard's branch map as a 3D car yard at night (Three.js, bundled).
  *
@@ -29,6 +29,11 @@
  *     .replay(events, onStep)         «ما تحرّك اليوم» driven in the yard → Promise · .stop()
  *     .counts()                       { all, res, old, road, isNew }
  *     .pause(on)  .destroy()
+ *     .snow(on) .season(false)        only while «زينة رأس السنة» is on (season.php): the falling snow · back to the everyday yard
+ *
+ * 🎄 The season: when the page carries window.F1Season (season.php adds it, for its days only), dress() puts a lit tree in the
+ * square, lights round every branch, snow, and a gift bow on the reserved cars, and the live events drive round the tree.
+ * Without it not one line of that runs, and the yard is drawn exactly as every other day.
  *
  * Every car has a small name tag over it (with 🔒 ⏳ ✨ 🚚), shown as soon as the cars are big enough to tell
  * apart and never on top of each other; a tag can be tapped like the car. With a branch's list open, every car of
@@ -103,7 +108,7 @@ function carGeometry() {
 
 /* ── a branch's sign: its name and its counts (drawn, so it stays sharp; no emoji: not every phone draws them on a canvas) ── */
 const arCars = n => (n === 0 ? 'لا توجد سيارات' : n === 1 ? 'سيارة واحدة' : n === 2 ? 'سيارتان' : n + ' ' + (n % 100 >= 3 && n % 100 <= 10 ? 'سيارات' : 'سيارة'));
-function signTexture(lot, ar, font) {
+function signTexture(lot, ar, font, snow) {
     const W = 640, H = 288, c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
     const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
@@ -126,7 +131,71 @@ function signTexture(lot, ar, font) {
         } else { g.fillStyle = col; g.fillText(t, cx, 208); }
         x += ar ? -(w + gap) : w + gap;
     });
+    if (snow) {   // 🎄 snow along the top of the sign
+        const r = rand(lot.label.length * 7 + k.all), a = 26, b = W - 26; let x1 = b;
+        g.beginPath(); g.moveTo(a, 24); g.quadraticCurveTo(a + 6, 6, a + 40, 5);
+        for (let x0 = a + 40; x0 < b - 40;) { const nx = Math.min(b - 40, x0 + 46 + r() * 60); g.quadraticCurveTo((x0 + nx) / 2, -3 + r() * 3, nx, 3 + r() * 4); x0 = nx; }
+        g.quadraticCurveTo(b - 6, 6, b, 24);
+        while (x1 > a) { const nx = Math.max(a, x1 - 24 - r() * 40), d = 14 + r() * r() * 34; g.bezierCurveTo(x1 - 2, 20 + d, nx + 2, 20 + d, nx, 20); x1 = nx; }
+        g.closePath(); const sg = g.createLinearGradient(0, 0, 0, 52); sg.addColorStop(0, '#ffffff'); sg.addColorStop(1, '#c9dcf7'); g.fillStyle = sg; g.fill();
+    }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+
+/* ══ 🎄 the season's parts: built only when dress() asks for them ══ */
+const rand = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const LIGHTS = [[1, .82, .34], [1, .34, .3], [1, .82, .34], [.35, .95, .5], [1, .82, .34], [.42, .7, 1]];   // mostly warm gold, with red, green and blue
+/* a fir: skirts of branches one over the other, snow on their tips */
+function firGeometry(tiers, seg, seed) {
+    const r = rand(seed), parts = [], DEEP = new THREE.Color('#06301d'), MID = new THREE.Color('#0f6b3c'), TIP = new THREE.Color('#dfeaff'), c = new THREE.Color();
+    const trunk = new THREE.CylinderGeometry(tiers[0][0] * .1, tiers[0][0] * .14, tiers[0][2] + .8, 7); trunk.translate(0, (tiers[0][2] + .8) / 2, 0); parts.push(tint(prep(trunk), '#3a2110'));
+    tiers.forEach(([rad, h, y]) => {
+        const pos = [], col = [], P = [], R = 3;   // rings from the top to the rim; every second branch reaches out and droops, with snow on it
+        const jag = Array.from({ length: seg }, (_, i) => (i % 2 ? .74 : 1.08) + (r() - .5) * .12), a0 = r() * 6.3;
+        for (let k = 0; k <= R; k++) for (let i = 0; i < seg; i++) {
+            const u = [0, .48, .83, 1][k], q = jag[i], t = a0 + i / seg * Math.PI * 2, rr = rad * u * (1 + (q - 1) * u);
+            P.push([Math.cos(t) * rr, y + h * (1 - u) - (k === R && q > 1 ? h * .1 : 0), Math.sin(t) * rr]);
+            c.copy(k === 0 ? MID : k === R ? (q > 1 ? TIP : DEEP) : MID).lerp(k === R ? TIP : DEEP, k === R ? 0 : .18 + r() * .5); if (k === R - 1 && q > 1) c.lerp(TIP, .1 + r() * .22); P[P.length - 1].push(c.r, c.g, c.b);
+        }
+        const put = v => { pos.push(v[0], v[1], v[2]); col.push(v[3], v[4], v[5]); };
+        for (let k = 0; k < R; k++) for (let i = 0; i < seg; i++) { const n = (i + 1) % seg, a = P[k * seg + i], b = P[k * seg + n], d = P[(k + 1) * seg + i], e = P[(k + 1) * seg + n]; if (k) { put(a); put(b); put(d); } put(b); put(e); put(d); }
+        const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); o.computeVertexNormals(); parts.push(o);
+    });
+    return mergeGeometries(parts);
+}
+function giftsGeometry(seed) {   // presents round the tree
+    const r = rand(seed), parts = [], C = [['#dc2626', '#fde047'], ['#15803d', '#fef3c7'], ['#7c3aed', '#fde047'], ['#f8fafc', '#dc2626'], ['#0ea5e9', '#fef3c7'], ['#dc2626', '#f8fafc'], ['#16a34a', '#fde047']];
+    C.forEach(([a, b], i) => {
+        const w = .9 + r() * .8, h = .7 + r() * .75, t = i / C.length * Math.PI * 2 + r() * .4, R = 4.35 + r() * .35, q = new THREE.Matrix4().makeRotationY(r() * 3), at = g => { g.applyMatrix4(q); g.translate(Math.cos(t) * R, 0, Math.sin(t) * R); return g; };
+        const bx = new THREE.BoxGeometry(w, h, w); bx.translate(0, h / 2, 0); parts.push(tint(prep(at(bx)), a));
+        [[.2, w + .05], [w + .05, .2]].forEach(([x, z]) => { const rb = new THREE.BoxGeometry(x, h + .04, z); rb.translate(0, h / 2, 0); parts.push(tint(prep(at(rb)), b)); });
+        [-1, 1].forEach(s => { const l = new THREE.ConeGeometry(.17, .42, 8); l.rotateZ(s * Math.PI / 2); l.translate(s * .2, h + .14, 0); parts.push(tint(prep(at(l)), b)); });
+    });
+    return mergeGeometries(parts);
+}
+function bowGeometry() {   // a ribbon round the cabin and a bow on the roof (a reserved car is someone's present)
+    const a = new THREE.BoxGeometry(1.74, .66, .24), b = new THREE.BoxGeometry(.24, .66, 2.5), k = new THREE.IcosahedronGeometry(.17, 1), parts = [a, b];
+    a.translate(0, 1.255, -.25); b.translate(0, 1.255, -.25); k.translate(0, 1.72, -.25); parts.push(k);
+    [-1, 1].forEach(s => { const l = new THREE.ConeGeometry(.3, .62, 10); l.rotateZ(s * Math.PI / 2); l.scale(1, 1, .6); l.translate(s * .36, 1.76, -.25); parts.push(l); });
+    return mergeGeometries(parts.map(prep));
+}
+/* points of light: every bulb of the yard in one go, each with its own breath (the graphics chip does the twinkling) */
+const BULB_V = `attribute vec3 aC; attribute vec2 aF; uniform float uT, uP, uD; varying vec3 vC; varying float vK;
+void main() { vec4 mv = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mv; float k = .5 + .5 * sin(uT * (1.5 + fract(aF.x * 3.7)) + aF.x * 6.283); vK = .38 + .62 * smoothstep(.15, .85, k); vC = aC; gl_PointSize = clamp(uP * aF.y / max(1., -mv.z), 5.2 * uD, 46. * uD); }`;
+const BULB_F = `varying vec3 vC; varying float vK; void main() { float d = length(gl_PointCoord - .5) * 2.; if (d > 1.) discard; float core = smoothstep(.34, .1, d), halo = pow(1. - d, 2.2); gl_FragColor = vec4(mix(vC, vec3(1.), core * .7), clamp(core + halo * .55, 0., 1.) * vK); }`;
+/* the snow: each flake keeps its own place in the world, wrapped round whatever the camera looks at */
+const SNOW_V = `attribute vec3 aR; uniform float uT, uP, uD, uS; uniform vec3 uC; varying float vA;
+void main() { vec3 p; float H = uS * .5; p.x = aR.x * uS + sin(uT * (.35 + aR.z * .5) + aR.y * 40.) * uS * .014 + uT * uS * .006; p.z = aR.z * uS + cos(uT * (.3 + aR.x * .4) + aR.x * 40.) * uS * .014;
+p.xz = mod(p.xz - uC.xz + uS * .5, uS) + uC.xz - uS * .5; p.y = mod(aR.y * H - uT * uS * (.03 + .03 * fract(aR.x * 7.3)), H);
+vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; float s = uS * (.0034 + .0062 * fract(aR.z * 5.1)); gl_PointSize = clamp(uP * s / max(1., -mv.z), 1.6 * uD, 8. * uD);
+float edge = min(1., 6. * min(.5 - abs((p.x - uC.x) / uS), .5 - abs((p.z - uC.z) / uS))); vA = (.45 + .5 * fract(aR.y * 9.7)) * edge * smoothstep(0., .06, p.y / H) * smoothstep(1., .86, p.y / H); }`;
+const SNOW_F = `varying float vA; uniform float uA; void main() { float d = length(gl_PointCoord - .5); if (d > .5) discard; gl_FragColor = vec4(1., 1., 1., smoothstep(.5, .16, d) * vA * uA); }`;
+function starTexture() {
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), m = 128;
+    const gl = g.createRadialGradient(m, m, 0, m, m, 128); gl.addColorStop(0, 'rgba(255,240,170,.95)'); gl.addColorStop(.35, 'rgba(253,214,80,.42)'); gl.addColorStop(1, 'rgba(253,214,80,0)'); g.fillStyle = gl; g.fillRect(0, 0, 256, 256);
+    g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 30 : 70; g[i ? 'lineTo' : 'moveTo'](m + Math.cos(a) * r, m + Math.sin(a) * r); } g.closePath();
+    const f = g.createLinearGradient(0, 58, 0, 190); f.addColorStop(0, '#fffbe6'); f.addColorStop(.5, '#fde047'); f.addColorStop(1, '#f59e0b'); g.fillStyle = f; g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = '#fff7cc'; g.stroke(); g.fill();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
 /* ── directions: the branches' real directions from their middle, pushed apart where two are too close ── */
@@ -146,6 +215,7 @@ function spread(a, gap) {
 
 function create(el, opts = {}) {
     const AR = !!opts.ar;
+    let SZ = opts.season || (window.F1Season && window.F1Season.yard ? window.F1Season : null), deco = null, lastData = null;   // 🎄 the season (null: an everyday yard)
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -212,6 +282,7 @@ function create(el, opts = {}) {
             if (now >= pulseUntil) pulseKind = '';
         }
         placeSigns();
+        if (deco) decoClock(now);
         renderer.render(scene, camera);
         placeTags(); placeEv();
         const busy = tweens.size || moved || pulseKind;
@@ -221,6 +292,40 @@ function create(el, opts = {}) {
             lastT = now; invalidate();
         } else lastT = 0;
     }
+    /* 🎄 the lights breathe a few times a second, and the snow falls about 30 times a second — only while the yard is on the
+       screen; the names and signs are left where they are (nothing else moved). After a while with no finger on it the snow
+       rests (the lights go on). A phone that cannot keep up: the lights only. */
+    let sraf = 0, sLast = 0, sTimer = 0, sUntil = 0, sSlow = [], snowOff = reduced();
+    try { if (localStorage.getItem('f1cSnow') === 'off') snowOff = true; } catch (e) {}
+    { const nv = navigator, ios = /iP(hone|ad|od)/.test(nv.userAgent) || (nv.platform === 'MacIntel' && nv.maxTouchPoints > 1); if ((!ios && (nv.hardwareConcurrency || 4) < 4) || (nv.deviceMemory && nv.deviceMemory < 2)) snowOff = true; }
+    const decoSees = () => deco && !gone && !paused && !lost && !offscreen && !document.hidden;
+    function decoClock(now) {
+        const t = now / 1000 % 3600, P = renderer.getPixelRatio(), f = cv.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+        deco.mats.forEach(m => { const u = m.uniforms; u.uT.value = t; u.uP.value = f; u.uD.value = P; });
+        if (deco.snow) {
+            const u = deco.snow.material.uniforms, d = camera.position.distanceTo(controls.target), size = Math.pow(2, Math.ceil(Math.log2(Math.max(24, d * .95))));
+            u.uS.value = size; u.uC.value.copy(controls.target); u.uA.value = snowOff ? 0 : Math.max(0, Math.min(1, (sUntil - now) / 2500)); deco.snow.visible = u.uA.value > 0;
+        }
+    }
+    function decoLoop(now) {
+        sraf = 0;
+        if (!decoSees() || snowOff || !deco.snow || now > sUntil) { if (decoSees() && !raf) invalidate(); return; }
+        if (now - sLast >= 30) {
+            const dt = now - sLast; sLast = now;
+            if (dt < 400) { sSlow.push(dt); if (sSlow.length > 45) { const m = sSlow.slice().sort((a, b) => a - b)[22]; sSlow = []; if (m > 58) snowOff = true; } }
+            if (!raf) { decoClock(now); renderer.render(scene, camera); }
+        }
+        sraf = requestAnimationFrame(decoLoop);
+    }
+    function decoWake(ms = 90000) {
+        if (!deco) return;
+        sUntil = Math.max(sUntil, performance.now() + ms);
+        if (!sraf && !snowOff && deco.snow) sraf = requestAnimationFrame(decoLoop);
+        if (!sTimer && !reduced()) sTimer = setInterval(() => { if (decoSees() && !raf && !sraf) { decoClock(performance.now()); renderer.render(scene, camera); } }, 260);
+    }
+    function decoStop() { if (sraf) { cancelAnimationFrame(sraf); sraf = 0; } clearInterval(sTimer); sTimer = 0; }
+    const decoVis = () => { if (!document.hidden) decoWake(); };
+    document.addEventListener('visibilitychange', decoVis);
     controls.addEventListener('change', invalidate);
     controls.addEventListener('start', () => { flyTok++; flyEnd = null; });   // a finger on the yard: the camera is the person's (a flight under way stops)
 
@@ -375,6 +480,7 @@ function create(el, opts = {}) {
         if (!paint) { invalidate(); return; }
         cars.forEach((c, i) => paint.setColorAt(i, isLit(i) ? c.color : DIM)); paint.instanceColor.needsUpdate = true;
         for (const k in markers) { const M = markers[k]; M.idx.forEach((ci, j) => M.mesh.setColorAt(j, isLit(ci) ? M.color : BLACK)); M.mesh.instanceColor.needsUpdate = true; }
+        if (deco && deco.bows) { const M = deco.bows; M.idx.forEach((ci, j) => M.mesh.setColorAt(j, isLit(ci) ? M.color : DIM)); M.mesh.instanceColor.needsUpdate = true; }
         invalidate();
     }
 
@@ -382,11 +488,12 @@ function create(el, opts = {}) {
     function clear() {
         if (world) scene.remove(world);
         owned.splice(0).forEach(x => x.dispose && x.dispose());
+        decoStop(); deco = null;
         world = null; lots = []; cars = []; paint = null; markers = {}; signs = []; lotsByLabel = new Map(); selRing = null; ghost = null; pulseRing = null;
         tagLayer.textContent = ''; hideEv(); selIdx = -1; hoverIdx = -1;
     }
     function set(data) {
-        clear();
+        clear(); lastData = data;
         world = new THREE.Group(); scene.add(world);
         lots = (data && data.lots || []).map(l => {
             const parked = l.cars.filter(c => !c.road), onRoad = l.cars.filter(c => c.road);
@@ -427,14 +534,15 @@ function create(el, opts = {}) {
         const S = (R + Math.max(0, ...hd)) * 2 * 1.7;
 
         // the ground: a soft glow under the yard, fading into the night
-        const groundTex = own(radial([[0, 'rgba(22,34,64,1)'], [0.55, 'rgba(14,22,44,.9)'], [1, 'rgba(6,10,22,0)']]));
+        const groundTex = own(radial(SZ ? [[0, 'rgba(92,106,146,1)'], [0.3, 'rgba(66,80,120,1)'], [0.62, 'rgba(34,44,78,.95)'], [0.86, 'rgba(14,20,42,.6)'], [1, 'rgba(6,10,22,0)']] : [[0, 'rgba(22,34,64,1)'], [0.55, 'rgba(14,22,44,.9)'], [1, 'rgba(6,10,22,0)']]));
         const ground = new THREE.Mesh(own(new THREE.PlaneGeometry(S, S)), own(new THREE.MeshBasicMaterial({ map: groundTex, transparent: true, depthWrite: false })));
         ground.rotation.x = -Math.PI / 2; ground.renderOrder = -1; world.add(ground);
-        const plaza = new THREE.Mesh(own(new THREE.CircleGeometry(PLAZA_R, 48)), own(new THREE.MeshStandardMaterial({ color: 0x101831, roughness: 0.9 })));
+        const plaza = new THREE.Mesh(own(new THREE.CircleGeometry(PLAZA_R, 48)), own(new THREE.MeshStandardMaterial({ color: SZ ? 0x2a3452 : 0x101831, roughness: 0.9 })));
         plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.016; world.add(plaza);
-        const ring = new THREE.Mesh(own(new THREE.RingGeometry(PLAZA_R - 0.3, PLAZA_R, 64)), own(new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })));
+        const ring = new THREE.Mesh(own(new THREE.RingGeometry(PLAZA_R - 0.3, PLAZA_R, 64)), own(new THREE.MeshBasicMaterial({ color: SZ ? 0xfbbf24 : 0x38bdf8, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })));
         ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; world.add(ring);
-        const hub = new THREE.Mesh(own(new THREE.PlaneGeometry(10, 10)), own(new THREE.MeshBasicMaterial({ map: glowTex, color: 0x38bdf8, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false })));
+        const hub = new THREE.Mesh(own(new THREE.PlaneGeometry(10, 10)), own(new THREE.MeshBasicMaterial({ map: glowTex, color: SZ ? 0xffb347 : 0x38bdf8, transparent: true, opacity: SZ ? 0.5 : 0.35, blending: THREE.AdditiveBlending, depthWrite: false })));
+        if (SZ) hub.scale.setScalar(2.9);
         hub.rotation.x = -Math.PI / 2; hub.position.y = 0.022; world.add(hub);
 
         worldBox = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(PLAZA_R * 2, 0, PLAZA_R * 2));
@@ -475,7 +583,7 @@ function create(el, opts = {}) {
             L.inside = dir.clone().multiplyScalar(inner + Math.min(5, L.D / 2)).setY(0.02);
             L.edge = dir.clone().multiplyScalar(PLAZA_R + 1.5).setY(0.02);
             // the sign over the gate: name + counts
-            const sp = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: own(signTexture(L, AR, font)), transparent: true, depthTest: false, depthWrite: false })));
+            const sp = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: own(signTexture(L, AR, font, !!SZ)), transparent: true, depthTest: false, depthWrite: false })));
             const sw = Math.min(26, Math.max(14, L.W * 0.95)); sp.scale.set(sw, sw * 288 / 640, 1); sp.renderOrder = 10; sp.userData.lot = L;
             world.add(sp); signs.push(sp);
             // the lot's box, to fly to it
@@ -548,11 +656,95 @@ function create(el, opts = {}) {
         ghost.add(new THREE.Mesh(geos.paint, ghostPaint), new THREE.Mesh(geos.dark, darkMat), new THREE.Mesh(geos.lights, lightMat), new THREE.Mesh(shadowGeo, shadowMat));
         const gg = new THREE.Mesh(markGeo, own(new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffffff, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false })));
         gg.scale.set(5.2, 1, 8.4); gg.position.y = 0.05; ghost.add(gg); ghost.userData.glow = gg;
+        if (SZ) dress(S, ang);
         ghost.visible = false; world.add(ghost);
 
         controls.maxDistance = Math.max(160, S * 1.2);
         recolor();
         return fit(worldBox, top ? POLAR_TOP : POLAR_ANGLE, 0, bestAz(worldBox, top ? POLAR_TOP : POLAR_ANGLE));
+    }
+
+    /* ══ 🎄 the season's yard: a lit tree in the square, lights and snow round every branch, firs in the night, gift bows ══ */
+    function dress(S, ang) {
+        const g = new THREE.Group(); world.add(g); deco = { mats: [], snow: null, bows: null };
+        const r = rand(41), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), P = [], C = [], F = [];
+        const bulb = (x, y, z, i, size) => { P.push(x, y, z); C.push(...LIGHTS[i % LIGHTS.length]); F.push(r(), size); };
+        const matte = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92, metalness: 0, flatShading: true }));
+        const snowMat = own(new THREE.MeshStandardMaterial({ color: 0x8fa3cc, roughness: 1, metalness: 0 }));
+
+        /* the tree */
+        const tiers = [[4.1, 4.1, 1.1], [3.45, 3.7, 3.5], [2.75, 3.3, 5.7], [2.05, 2.9, 7.7], [1.3, 2.6, 9.6]];
+        g.add(new THREE.Mesh(own(firGeometry(tiers, 18, 5)), matte), new THREE.Mesh(own(giftsGeometry(9)), own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55 }))));
+        const star = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: own(starTexture()), transparent: true, depthWrite: false, toneMapped: false }))); star.position.y = 13; star.scale.setScalar(6.4); star.renderOrder = 5; g.add(star);
+        for (let i = 0; i < 130; i++) {   // its lights, wound round it from the bottom to the top
+            const k = i / 130, y = 1.7 + k * 9.6, t = k * Math.PI * 2 * 8.5;
+            let R = .3; tiers.forEach(([rad, h, y0]) => { if (y >= y0 && y <= y0 + h) R = Math.max(R, rad * (1 - (y - y0) / h)); });
+            bulb(Math.cos(t) * (R + .12), y, Math.sin(t) * (R + .12), Math.floor(r() * 6), 1 + r() * .35);
+        }
+
+        /* round every branch: posts with strings of lights, and snow pushed to the sides; along its road too */
+        const posts = [], cable = [], mounds = [];
+        const mound = (v, w, h, a) => mounds.push([v.x, v.z, w, h, a + (r() - .5) * .5]);
+        const warm = own(new THREE.MeshBasicMaterial({ map: glowTex, color: 0xff8a24, transparent: true, opacity: .42, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+        lots.forEach(L => {
+            const pool = new THREE.Mesh(markGeo, warm); pool.scale.set(L.W * 1.75 + 8, 1, L.D * 1.75 + 8); pool.position.y = .008; L.g.add(pool);
+            const W = L.W / 2 + .55, D = L.D / 2 + .55, gate = ROAD_W / 2 + .9, at = (x, y, z) => L.g.localToWorld(new THREE.Vector3(x, y, z));
+            const path = [[gate, D], [W, D], [W, -D], [-W, -D], [-W, D], [-gate, D]];
+            for (let i = 0; i < path.length - 1; i++) {
+                const [ax, az] = path[i], [bx, bz] = path[i + 1], len = Math.hypot(bx - ax, bz - az); if (len < .8) continue;
+                const parts = Math.max(1, Math.round(len / 9));
+                for (let j = 0; j < parts; j++) {
+                    const x0 = ax + (bx - ax) * j / parts, z0 = az + (bz - az) * j / parts, x1 = ax + (bx - ax) * (j + 1) / parts, z1 = az + (bz - az) * (j + 1) / parts, l = len / parts, nb = Math.max(2, Math.round(l / 1.15));
+                    posts.push(at(x0, 0, z0)); if (i === path.length - 2 && j === parts - 1) posts.push(at(x1, 0, z1));
+                    let last = null;
+                    for (let b = 0; b <= nb; b++) { const u = b / nb, v = at(x0 + (x1 - x0) * u, 3.1 - Math.min(.95, l * .09) * 4 * u * (1 - u), z0 + (z1 - z0) * u); if (last) cable.push(last.x, last.y, last.z, v.x, v.y, v.z); last = v; if (b && b < nb) bulb(v.x, v.y - .14, v.z, P.length / 3 | 0, .95); }
+                }
+                for (let d = .4; d < len; d += 1.3 + r() * 1.1) { const u = d / len, nx = (bz - az) / len, nz = -(bx - ax) / len, o = 1.15 + r() * .75; mound(at(ax + (bx - ax) * u + nx * -o, 0, az + (bz - az) * u + nz * -o), 1.7 + r() * 1.5, .3 + r() * .42, L.phi - Math.atan2(bz - az, bx - ax)); }
+            }
+            const side = new THREE.Vector3(L.dir.z, 0, -L.dir.x);
+            for (let d = PLAZA_R + 1.8; d < L.R - L.D / 2 - 1.6; d += 1.5 + r() * 1.2) [-1, 1].forEach(k => mound(L.dir.clone().multiplyScalar(d).addScaledVector(side, k * (ROAD_W / 2 + .95 + r() * .5)), 1.4 + r() * 1.1, .2 + r() * .3, -Math.atan2(L.dir.z, L.dir.x)));
+        });
+        for (let t = 0; t < 6.28; t += .13 + r() * .1) if (!ang.some(a => Math.abs(Math.atan2(Math.sin(t - a), Math.cos(t - a))) < .42)) mound(new THREE.Vector3(Math.cos(t) * (PLAZA_R + .9), 0, Math.sin(t) * (PLAZA_R + .9)), 1.4 + r() * 1.1, .26 + r() * .34, -t - Math.PI / 2);
+        const postM = own(new THREE.InstancedMesh(own(new THREE.CylinderGeometry(.07, .09, 3.2, 6)), own(new THREE.MeshStandardMaterial({ color: 0x3b475e, roughness: .6 })), posts.length));
+        posts.forEach((v, i) => postM.setMatrixAt(i, m4.makeTranslation(v.x, 1.6, v.z)));
+        const cg = own(new THREE.BufferGeometry()); cg.setAttribute('position', new THREE.Float32BufferAttribute(cable, 3));
+        const mg = own(new THREE.SphereGeometry(1, 11, 5, 0, Math.PI * 2, 0, Math.PI / 2)), moundM = own(new THREE.InstancedMesh(mg, snowMat, mounds.length));
+        mounds.forEach(([x, z, w, h, a], i) => { q.setFromAxisAngle(Y_AXIS, a); moundM.setMatrixAt(i, m4.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(w, h, .72 + w * .2))); });
+        g.add(postM, new THREE.LineSegments(cg, own(new THREE.LineBasicMaterial({ color: 0x55657f, transparent: true, opacity: .7 }))), moundM);
+
+        /* firs in the night round the yard, clear of the branches and the roads (they never hide a car) */
+        const firs = [], far = (x, z) => lots.every(L => { const v = L.g.worldToLocal(new THREE.Vector3(x, 0, z)), dx = Math.max(0, Math.abs(v.x) - L.W / 2), dz = Math.max(0, Math.abs(v.z) - L.D / 2), k = x * L.dir.x + z * L.dir.z; return Math.hypot(dx, dz) > 9 && !(k > 0 && k < L.R && Math.abs(x * L.dir.z - z * L.dir.x) < 8); }) && Math.hypot(x, z) > PLAZA_R + 8;
+        const rx = (worldBox.max.x - worldBox.min.x) / 2 + 26, rz = (worldBox.max.z - worldBox.min.z) / 2 + 26, ox = (worldBox.max.x + worldBox.min.x) / 2, oz = (worldBox.max.z + worldBox.min.z) / 2;
+        for (let i = 0; i < 400 && firs.length < 34; i++) { const x = ox + (r() * 2 - 1) * rx, z = oz + (r() * 2 - 1) * rz; if (far(x, z) && firs.every(f => Math.hypot(f[0] - x, f[1] - z) > 5)) firs.push([x, z, .62 + r() * .75]); }
+        if (firs.length) {
+            const fm = own(new THREE.InstancedMesh(own(firGeometry([[1.9, 2.5, .8], [1.45, 2.2, 2.3], [.95, 1.9, 3.7]], 12, 3)), matte, firs.length));
+            firs.forEach(([x, z, k], i) => { q.setFromAxisAngle(Y_AXIS, r() * 6); fm.setMatrixAt(i, m4.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(k, k * (1 + r() * .25), k))); });
+            g.add(fm);
+        }
+        [postM, moundM].forEach(m => { m.frustumCulled = false; });
+
+        /* the bulbs, and the falling snow */
+        const uni = () => ({ uT: { value: 0 }, uP: { value: 800 }, uD: { value: 1 } });
+        const bg = own(new THREE.BufferGeometry()); bg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); bg.setAttribute('aC', new THREE.Float32BufferAttribute(C, 3)); bg.setAttribute('aF', new THREE.Float32BufferAttribute(F, 2));
+        const bm = own(new THREE.ShaderMaterial({ uniforms: uni(), vertexShader: BULB_V, fragmentShader: BULB_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+        const bulbs = new THREE.Points(bg, bm); bulbs.renderOrder = 4; bulbs.frustumCulled = false; g.add(bulbs); deco.mats.push(bm);
+        if (!snowOff) {
+            const n = cv.clientWidth < 700 ? 620 : 1150, R3 = new Float32Array(n * 3); for (let i = 0; i < R3.length; i++) R3[i] = r();
+            const sg = own(new THREE.BufferGeometry()); sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); sg.setAttribute('aR', new THREE.BufferAttribute(R3, 3));
+            const sm = own(new THREE.ShaderMaterial({ uniforms: Object.assign(uni(), { uS: { value: 128 }, uC: { value: new THREE.Vector3() }, uA: { value: 1 } }), vertexShader: SNOW_V, fragmentShader: SNOW_F, transparent: true, depthWrite: false }));
+            deco.snow = new THREE.Points(sg, sm); deco.snow.frustumCulled = false; deco.snow.renderOrder = 8; g.add(deco.snow); deco.mats.push(sm);
+        }
+
+        /* a gift bow on every reserved car (and on a car as it is sold, in the live events) */
+        const idx = []; cars.forEach((c, i) => { if (c.res) idx.push(i); });
+        const bowG = own(bowGeometry()), bowM = own(new THREE.MeshStandardMaterial({ metalness: .25, roughness: .38, emissive: 0x5a3a00, emissiveIntensity: .8 }));
+        if (idx.length) {
+            const mesh = own(new THREE.InstancedMesh(bowG, bowM, idx.length)), color = new THREE.Color('#fbbf24'); mesh.frustumCulled = false;
+            idx.forEach((ci, j) => { const c = cars[ci]; q.setFromAxisAngle(Y_AXIS, c.rot); mesh.setMatrixAt(j, m4.compose(c.pos, q, new THREE.Vector3(1, 1, 1))); mesh.setColorAt(j, color); });
+            g.add(mesh); deco.bows = { mesh, idx, color };
+        }
+        const gb = new THREE.Mesh(bowG, own(new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: .2, roughness: .4, emissive: 0x5a0c0c, emissiveIntensity: .8 }))); gb.visible = false; ghost.add(gb); ghost.userData.bow = gb;
+        sUntil = 0; decoWake();
     }
 
     /* ── a tap: a car → its quick look · a sign → fly to that branch ── */
@@ -576,6 +768,7 @@ function create(el, opts = {}) {
     }
     // (on the container, while the event is on its way down: decided before the 3D controls see it)
     el.addEventListener('pointerdown', e => {
+        if (deco) decoWake();
         if (e.target !== cv) return;
         // on the page a finger moved sideways turns the yard, up or down scrolls the page (the canvas is touch-action
         // pan-y: the browser takes the vertical ones), two fingers zoom; the full screen yard takes every gesture
@@ -674,12 +867,20 @@ function create(el, opts = {}) {
     }
     let liveBusy = false;
     const _ga = new THREE.Vector3();
+    /* 🎄 round the tree, the way a roundabout is driven here (anticlockwise): from one direction to another */
+    function round(a, b) {
+        const R = 7, pts = []; let sweep = (a - b) % (2 * Math.PI); if (sweep < 0) sweep += 2 * Math.PI; if (sweep < 0.7) sweep += 2 * Math.PI;
+        const n = Math.max(2, Math.round(sweep / 0.5)); for (let i = 0; i <= n; i++) { const t = a - .3 - (sweep - .6) * i / n; pts.push(new THREE.Vector3(Math.cos(t) * R, 0.02, Math.sin(t) * R)); }
+        return pts;
+    }
+    const dirAng = L => Math.atan2(L.dir.z, L.dir.x);
     async function playEvent(e, follow, pace = 1) {   // pace: shorter in the replay (it shows many in a row)
+        if (ghost && ghost.userData.bow) ghost.userData.bow.visible = e.k === 'sold';   // a car sold leaves with a bow on
         const to = lotsByLabel.get(String(e.to)), from = e.from ? lotsByLabel.get(String(e.from)) : null, mid = new THREE.Vector3(0, 0.02, 0);
         const slow = (reduced() ? 0.3 : 1) * pace, onGhost = () => _ga.copy(ghost.position).setY(3.2);
-        if (e.k === 'move' && from && to) { showEv(evHtml(e), 'move', onGhost); await drive([from.inside, from.gate, from.edge, mid, to.edge, to.gate, to.inside], e.hex, 3800 * slow, false, false, follow); }
-        else if (e.k === 'add' && to) { showEv(evHtml(e), 'add', onGhost); await drive([mid, to.edge, to.gate, to.inside], e.hex, 2700 * slow, true, false, follow); }
-        else if (e.k === 'sold' && to) { showEv(evHtml(e), 'sold', onGhost); await drive([to.inside, to.gate, to.edge, mid], e.hex, 2700 * slow, false, true, follow); }
+        if (e.k === 'move' && from && to) { showEv(evHtml(e), 'move', onGhost); await drive([from.inside, from.gate, from.edge, ...(deco ? round(dirAng(from), dirAng(to)) : [mid]), to.edge, to.gate, to.inside], e.hex, (deco ? 4600 : 3800) * slow, false, false, follow); }
+        else if (e.k === 'add' && to) { showEv(evHtml(e), 'add', onGhost); await drive([...(deco ? round(dirAng(to) + 2.6, dirAng(to)) : [mid]), to.edge, to.gate, to.inside], e.hex, (deco ? 3300 : 2700) * slow, true, false, follow); }
+        else if (e.k === 'sold' && to) { showEv(evHtml(e), 'sold', onGhost); await drive([to.inside, to.gate, to.edge, ...(deco ? round(dirAng(to), dirAng(to) - 2.8) : [mid])], e.hex, (deco ? 3300 : 2700) * slow, false, true, follow); }
         else if ((e.k === 'res' || e.k === 'unres') && to) {
             const c = e.id ? cars.find(x => x.id === +e.id) : null, hex = e.k === 'res' ? '#fbbf24' : '#94a3b8';
             showEv(evHtml(e), e.k, () => c ? _ga.copy(c.pos).setY(2.6) : _ga.copy(to.g.position).setY(3));
@@ -740,7 +941,10 @@ function create(el, opts = {}) {
         replay,
         stop() { if (!playing) return; playing = false; tweens.forEach(tw => { tw.t0 = -1e9; }); invalidate(); },   // the replay ends now: what is moving gets where it was going
         live,
-        idle(on) { offscreen = !!on; },
+        idle(on) { offscreen = !!on; if (!on) decoWake(); },
+        snowing() { return !!(deco && deco.snow && deco.snow.visible && !snowOff); },
+        snow(on) { snowOff = !on || reduced(); if (on) { sUntil = 0; decoWake(); } invalidate(); },   // «❄️ الثلج» in «المزيد», this device
+        season(on) { SZ = on || null; if (lastData) set(lastData); },   // the season is over while the page is open: the everyday yard
         inset(px) { insetPx = Math.max(0, px | 0); resize(); },
         numbers(map) { numOf = map ? new Map(Object.keys(map).map(k => [+k, +map[k] || 0])) : null; applyNums(); },
         lot(key) { const L = lots.find(l => String(l.key) === String(key)); if (!L || !L.box) return Promise.resolve(); select(-1); return fit(L.box, top ? POLAR_TOP : POLAR_ANGLE, 850, null, 0.84); },   // a branch: a little closer, its cars big enough to name
@@ -751,9 +955,9 @@ function create(el, opts = {}) {
         },
         _at(id) { const c = cars.find(x => x.id === +id); if (!c) return null; const v = c.pos.clone().setY(0.8).project(camera), r = cv.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; },
         counts() { const k = { all: cars.length }; FLAGS.forEach(f => { k[f] = cars.filter(c => c[f]).length; }); return k; },
-        pause(on) { paused = !!on; if (paused && raf) { cancelAnimationFrame(raf); raf = 0; } if (!paused) invalidate(); },
+        pause(on) { paused = !!on; if (paused && raf) { cancelAnimationFrame(raf); raf = 0; } if (!paused) { invalidate(); decoWake(); } },
         destroy() {
-            gone = true; playing = false; liveOn = false; clearTimeout(liveTimer); if (raf) cancelAnimationFrame(raf); ro.disconnect(); clear(); tagLayer.remove(); evEl.remove();
+            gone = true; decoStop(); document.removeEventListener('visibilitychange', decoVis); playing = false; liveOn = false; clearTimeout(liveTimer); if (raf) cancelAnimationFrame(raf); ro.disconnect(); clear(); tagLayer.remove(); evEl.remove();
             [geos.paint, geos.dark, geos.lights, shadowGeo, markGeo, paintMat, darkMat, lightMat, shadowMat, shadowTex, glowTex, asphalt, roadMat, paintLine].forEach(x => x.dispose());
             if (scene.environment) scene.environment.dispose(); pmrem.dispose(); controls.dispose(); renderer.dispose(); cv.remove();
         },

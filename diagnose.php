@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['do'] ?? '') === 'fix_perms
 $EXPECTED = /*EXPECTED*/[
     'notify_prompt.php' => 'a09ee96e899f8a7da13f272dd2e80008',
     'bottom_nav.php' => '50a16add2eed5078ff203c98972c2467',
-    'app_shell.php' => 'c03a2b5c19a1a652b94c5ec343d2a97f',
+    'app_shell.php' => '498c7b5f62d7091a449761970274a154',
     'app.css' => '8534603acf4b51e44bfd557bb342d060',
     'app.js' => '2a4f59846d479735667a3000ab771932',
     'car_search.php' => '24a503fde2eec6007fd32387dc1387e0',
@@ -71,7 +71,7 @@ $EXPECTED = /*EXPECTED*/[
     'other_option.js' => 'a49034c29d984b36705517dfeef04773',
     'edit_vehicle.php' => 'c5b033a2a802ffa99dd1e175899df69c',
     'add_vehicle.php' => 'd1718011bdbbedd2274bb50e92cf7e5b',
-    'lockdown.php' => 'f2aa9c28b60bb756435e97e0b7163e5c',
+    'lockdown.php' => '39476f2ce10a58b30293c86804cf78d3',
     'notify_smart.php' => '191c02f6cc39c0cd6de6ff20f76cbcb5',
     'push_helpers.php' => 'f8fd78434a18b3c62bbf744ff9443d76',
     'notify_act.php' => '6c45f6c33104981ced9f1f3f3996cc54',
@@ -93,12 +93,12 @@ $EXPECTED = /*EXPECTED*/[
     'transfer_receive.php' => '53c6985d91969eb51889844f046cc443',
     'notify_popup.php' => '6b8c96fbb24e51b81a1697baa27f2a08',
     'notify_feed.php' => 'cb14b135350e87bcb8f5460b04066575',
-    'chatbot_widget.php' => '8636fc1054f74536036aa874cb44464c',
+    'chatbot_widget.php' => '14b2234e9c5c2798e8e194f20d2c9d78',
     'chatbot_api.php' => '01c5964ef4f708b3bfd08e779eddf451',
     'sw.js' => '4a4f7be34a2577b132e105ead2899fad',
     'push_client.js' => 'c957bb62b5f9c54b2866224d99b3271f',
     'stock_check_extras.php' => 'cb6667eeb14056f8f62d49d02d6c951c',
-    'yard3d.js' => '3dad46a9cf327114b1563f15f89ccbdd',
+    'yard3d.js' => 'e21438f72bb67ef0a8d37680da3cb947',
     'sys_update.php' => 'e631f5c011eb1c43671ef8ed615023a2',
     'sys_update_helpers.php' => 'c423d3940a7a397f96d739cd8a9ae8b6',
     'inv_view.php' => '0ead13597e9de158bd761bc0400f85c2',
@@ -108,16 +108,20 @@ $EXPECTED = /*EXPECTED*/[
     'transfer_vehicle.php' => 'ae5440b2030b22bc9b2aad1b4597a768',
     'user_activity.php' => '0a1f48f2e1e9486322bee536473ea9cb',
     'weekly_summary.php' => '5bc46ef1f97efd128e57b2e4e2c49831',
-]/*/EXPECTED*/;
-
-$rows = [
     'installment_helpers.php' => '3187d1bf878f402fa8880a8e0601a002',
     'finance.php' => 'f655443934dc57eb62df74d5b1bef4ad',
     'finance_action.php' => '7917c112f171ec4eeaa19cc460d220a7',
     'finance_lookup.php' => '32a1fde30afb3905e5584cd26e688245',
     'finance_view.php' => '6e18beaa0efb35a83a131de126f86658',
     'finance_helpers.php' => '3cd976d310dc28410482520c9915cce8',
-];
+    'season.php' => 'bdf86072f6c17582f53ecae1a657acde',
+    'season.css' => 'baae7fa42cfb2dff157eb962e30b3ffe',
+    'season.js' => 'cd813a028695499d9eb6448be18367ce',
+    'robot3d.js' => '5b28769b6319334f1c53fcbe9d51bb26',
+    'index.php' => 'f6d882eb0eb051db30e642862f3c2e41',
+]/*/EXPECTED*/;
+
+$rows = [];
 $add = function (string $group, string $name, bool $ok, string $detail) use (&$rows) { $rows[] = [$group, $name, $ok, $detail]; };
 
 /* 1. files */
