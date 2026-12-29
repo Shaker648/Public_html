@@ -95,6 +95,9 @@ function notify_events(): array
         // security
         'login_failed'     => ['محاولات دخول خاطئة',           'Failed sign-in attempts',    '🔐', ['admin'], true, null, 'security'],
         'sensitive_change' => ['تغيير حساس (شاسيه / سيارة مباعة / تخفيض سعر)', 'Sensitive change (chassis / sold car / price cut)', '🚨', ['admin'], true, null, 'security'],
+        // permissions page: the admins get a summary, each person whose permissions changed gets their own list
+        'perm_changed'     => ['تغيير الصلاحيات (للإدارة)',     'Permissions changed (to the admins)', '🔐', ['admin'], true, null, 'security'],
+        'perm_mine'        => ['تم تغيير صلاحياتك (للموظف نفسه)', 'Your permissions changed (to the person)', '🔑', [], true, true, 'security'],
     ];
 }
 
@@ -1258,6 +1261,34 @@ function notify_message(PDO $pdo, string $event, array $d, string $lang): array
             foreach ((array)($d['lines'] ?? []) as $l) $body[] = $l;
             if (!empty($d['url'])) $url = $d['url'];
             break;
+        case 'perm_changed':
+        case 'perm_mine':
+            $mine  = $event === 'perm_mine';
+            $roleL = ['admin' => $ar ? 'الأدمن' : 'Admin', 'manager' => $ar ? 'المدير' : 'Manager', 'sales' => $ar ? 'المبيعات' : 'Sales'];
+            $rl    = $roleL[$d['role'] ?? ''] ?? (string)($d['role'] ?? '');
+            $isRole = ($d['target'] ?? '') === 'role';
+            $title = $mine ? '🔑 ' . ($ar ? 'تم تغيير صلاحياتك' : 'Your permissions were changed')
+                           : '🔐 ' . ($ar ? 'تغيير صلاحيات: ' : 'Permissions changed: ')
+                             . ($isRole ? ($ar ? 'دور ' . $rl : $rl . ' role') : ($d['user'] ?? '') . ' (' . $rl . ')');
+            $names = [];
+            if (function_exists('perm_catalog')) foreach (perm_catalog() as $g) foreach ($g['perms'] as $k => $p) $names[$k] = $ar ? $p['ar'] : $p['en'];
+            $list = function (array $keys) use ($names, $ar): string {
+                $n = array_map(fn($k) => $names[$k] ?? $k, $keys);
+                return implode($ar ? '، ' : ', ', array_slice($n, 0, 5)) . (count($n) > 5 ? ($ar ? ' و' . (count($n) - 5) . ' أخرى' : ' +' . (count($n) - 5) . ' more') : '');
+            };
+            if (!empty($d['on']))  $body[] = '✅ ' . ($mine ? ($ar ? 'صار مسموحاً لك: ' : 'You can now: ') : ($ar ? 'سُمح: ' : 'Allowed: ')) . $list((array)$d['on']);
+            if (!empty($d['off'])) $body[] = '⛔ ' . ($mine ? ($ar ? 'لم يعد مسموحاً لك: ' : 'You can no longer: ') : ($ar ? 'مُنع: ' : 'Denied: ')) . $list((array)$d['off']);
+            $how = (string)($d['how'] ?? 'save');
+            if ($how === 'reset') $body[] = '↺ ' . ($ar ? 'رجوع للإعدادات الافتراضية' : 'Back to the default settings');
+            if ($how === 'copy' && !empty($d['from'])) $body[] = '📋 ' . ($ar ? 'نُسخت من صلاحيات ' : 'Copied from ') . $d['from'];
+            if ($mine && $isRole)  $body[] = '👥 ' . ($ar ? 'ضمن تعديل صلاحيات دور ' . $rl : 'Part of a change to the ' . $rl . ' role');
+            if (!$mine && $isRole && !empty($d['affects'])) {
+                $a = (array)$d['affects'];
+                $body[] = '👥 ' . ($ar ? 'يخص: ' : 'Affects: ') . implode($ar ? '، ' : ', ', array_slice($a, 0, 6)) . (count($a) > 6 ? ' +' . (count($a) - 6) : '');
+            }
+            $url = $mine ? 'dashboard.php?lang=' . $lang
+                         : 'permissions_admin.php?lang=' . $lang . ($isRole ? '&tab=' . ($d['role'] ?? 'manager') : '&tab=user&user_id=' . (int)($d['user_id'] ?? 0));
+            break;
         case 'test':
             $title = '🔔 ' . ($ar ? 'تجربة إشعارات First 1 Car' : 'First 1 Car test notification');
             $body[] = $ar ? 'الإشعارات تعمل على هذا الجهاز ✅' : 'Notifications work on this device ✅';
@@ -1376,7 +1407,7 @@ function notify_deliver(PDO $pdo, int $logId, string $event, array $msg, array $
 
     // same kind, not seen yet, in the last 15 minutes → one grouped notification
     $group = [];
-    if (!in_array($event, ['message', 'test', 'sys_update', 'transfer_incoming', 'must_remind', 'must_edited', 'must_locked', 'check_suspect', 'check_time_req', 'check_time_ans', 'check_place', 'check_case', 'check_pair', 'loc_ping', 'loc_result', 'weekly_card', 'login_new', 'check_plan', 'check_item', 'check_start', 'check_tick', 'check_warn', 'check_locked', 'check_done', 'transfer_missing', 'user_locked', 'lock_basma', 'lock_reason', 'lock_countdown', 'duty_unlocked'], true)) {
+    if (!in_array($event, ['message', 'test', 'sys_update', 'transfer_incoming', 'must_remind', 'must_edited', 'must_locked', 'check_suspect', 'check_time_req', 'check_time_ans', 'check_place', 'check_case', 'check_pair', 'loc_ping', 'loc_result', 'weekly_card', 'login_new', 'check_plan', 'check_item', 'check_start', 'check_tick', 'check_warn', 'check_locked', 'check_done', 'transfer_missing', 'user_locked', 'lock_basma', 'lock_reason', 'lock_countdown', 'duty_unlocked', 'perm_changed', 'perm_mine'], true)) {
         $in2 = implode(',', $withDev);
         $gs = $pdo->prepare("SELECT i.user_id, l.title FROM notify_inbox i JOIN notify_log l ON l.id = i.log_id
                              WHERE i.user_id IN ($in2) AND l.event = ? AND i.seen_at IS NULL AND l.created_at >= NOW() - INTERVAL 15 MINUTE
@@ -1447,6 +1478,8 @@ function notify_deliver(PDO $pdo, int $logId, string $event, array $msg, array $
  *   $data['ref']                   what the buttons act on (e.g. 'mv:12,13')
  *   $data['force']                 send even during quiet hours
  *   $data['now']                   send right away (reminders sent by the cron)
+ *   $data['skip'] = [usernames]    never these people (they were told another way)
+ *   $data['self_too']              also the person who did it, even when that option is off
  */
 function notify_event(PDO $pdo, string $event, array $data = []): void
 {
@@ -1491,14 +1524,17 @@ function notify_event(PDO $pdo, string $event, array $data = []): void
         // who should get it
         $users = $pdo->query("SELECT id, username, role FROM users WHERE active = 1")->fetchAll(PDO::FETCH_ASSOC);
         $owners = array_map('strval', (array)($data['owners'] ?? []));
+        $skip   = array_map('strval', (array)($data['skip'] ?? []));   // people who get this news another way
+        $selfToo = !empty($data['self_too']);                          // also the person who did it (e.g. a permissions save)
         $ids = [];
         foreach ($users as $u) {
             $id = (int)$u['id'];
             $in = in_array($u['role'], $rule['roles'], true) || in_array($id, $rule['plus'], true)
                || ($rule['owner'] && in_array($u['username'], $owners, true));
             if (in_array($id, $rule['minus'], true)) $in = false;
-            if (!$opt['self'] && $actor !== '' && $u['username'] === $actor) $in = false;
+            if (!$opt['self'] && !$selfToo && $actor !== '' && $u['username'] === $actor) $in = false;
             if ($always && $u['role'] === 'admin' && $u['username'] !== $actor) $in = true;
+            if (in_array($u['username'], $skip, true)) $in = false;
             if ($in) $ids[] = $id;
         }
         if (!$ids) return;

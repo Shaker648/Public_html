@@ -13,8 +13,32 @@
  *   installment_bank_requests  — one row per bank, with its own % and status
  */
 
-/** The banks / finance companies a request can be sent to. */
-function inst_banks(): array
+/**
+ * The banks / finance companies a request can be sent to.
+ * Since «التمويلات» the list lives in the database (finance_banks — the admin adds, renames and hides banks
+ * there); the built-in list below is the fallback and the one-time seed. Keyed by bank_key, like before.
+ */
+function inst_banks(bool $withHidden = false): array
+{
+    static $cache = [];
+    $ck = $withHidden ? 'all' : 'active';
+    if (isset($cache[$ck])) return $cache[$ck];
+    global $pdo;
+    if (isset($pdo) && $pdo instanceof PDO) {
+        if (!function_exists('fin_ensure_tables') && is_file(__DIR__ . '/finance_helpers.php')) require_once __DIR__ . '/finance_helpers.php';
+        if (function_exists('fin_ensure_tables') && fin_ensure_tables($pdo)) {
+            $out = [];
+            foreach (fin_banks($pdo, !$withHidden) as $b) {
+                $out[$b['bank_key']] = ['ar' => $b['name_ar'], 'en' => ($b['name_en'] !== '' ? $b['name_en'] : $b['name_ar'])];
+            }
+            if ($out) return $cache[$ck] = $out;
+        }
+    }
+    return $cache[$ck] = inst_banks_builtin();
+}
+
+/** The original built-in bank list (seed + fallback). */
+function inst_banks_builtin(): array
 {
     return [
         'abk'      => ['ar' => 'الأهلي الكويتي',                  'en' => 'Al Ahli Kuwaiti (ABK)'],
@@ -41,8 +65,8 @@ function inst_banks(): array
 /** Bank display name in the current language (falls back to the raw key). */
 function inst_bank_name(string $key, string $lang): string
 {
-    $banks = inst_banks();
-    return $banks[$key][$lang] ?? $banks[$key]['ar'] ?? $key;
+    $banks = inst_banks(true);   // a bank hidden later still shows its name on old requests
+    return $banks[$key][$lang] ?? $banks[$key]['ar'] ?? inst_banks_builtin()[$key][$lang] ?? $key;
 }
 
 /** Allowed مقدم values: 5%, 10%, … 100%. */

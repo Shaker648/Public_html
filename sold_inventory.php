@@ -268,6 +268,34 @@ $soldCardsSQL = "
 ";
 $soldCards = fq($pdo, $soldCardsSQL, $params)->fetchAll(PDO::FETCH_ASSOC);
 
+/* ─── «التمويلات»: closed financings (their own section) + a 💳 mark on financed cars ─── */
+$canFinSection = can('sold.finance_section');
+$canFinDone    = can('finance.done') && can('page.finance');
+$finDone = [];
+$finByCar = [];
+$finTot = ['loan' => 0.0, 'comm' => 0.0, 'got' => 0.0];
+if (($canFinSection || can('page.finance')) && is_file(__DIR__ . '/finance_helpers.php')) {
+    require_once __DIR__ . '/finance_helpers.php';
+    if (fin_ensure_tables($pdo)) {
+        try {
+            foreach ($pdo->query("SELECT car_id, status FROM car_finances")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                if (($finByCar[(int)$r['car_id']] ?? '') !== 'open') $finByCar[(int)$r['car_id']] = $r['status'];   // open wins
+            }
+        } catch (Throwable $e) {}
+        if ($canFinSection) {
+            $fw = ["f.status = 'done'"]; $fa = [];
+            if ($fFrom !== '') { $fw[] = 'f.done_at >= ?'; $fa[] = $fFrom . ' 00:00:00'; }
+            if ($fTo !== '')   { $fw[] = 'f.done_at <= ?'; $fa[] = $fTo . ' 23:59:59'; }
+            $finDone = fin_deals($pdo, implode(' AND ', $fw), $fa, 'f.done_at DESC', 1000);
+            foreach ($finDone as $fd) {
+                $finTot['loan'] += (float)$fd['loan_amount'];
+                $finTot['comm'] += (float)$fd['commission_amount'];
+                if ((int)$fd['comm_received'] === 1) $finTot['got'] += (float)$fd['commission_amount'];
+            }
+        }
+    }
+}
+
 /* ─── Filter dropdowns ─── */
 $allSellers  = $pdo->query("SELECT DISTINCT COALESCE(NULLIF(salesman,''), sold_by) AS s FROM sold_cars WHERE $activeSoldNA ORDER BY s")->fetchAll(PDO::FETCH_COLUMN);
 $allBranches = $pdo->query("SELECT DISTINCT sold_branch FROM sold_cars WHERE sold_branch IS NOT NULL AND sold_branch != '' AND $activeSoldNA ORDER BY sold_branch")->fetchAll(PDO::FETCH_COLUMN);
@@ -540,6 +568,25 @@ tbody tr:hover { background:rgba(34,197,94,.04); }
 .se-save { background:linear-gradient(90deg,#9333ea,#2563eb); color:#fff; }
 .se-cancel { background:rgba(255,255,255,.06); color:#cbd5e1; border:1px solid rgba(255,255,255,.1); }
 
+/* ── «التمويلات»: closed financings ── */
+.fin-panel { margin-bottom:18px; border-color:rgba(245,197,66,.28); background:linear-gradient(160deg,rgba(59,42,6,.35),var(--bg-card) 45%); }
+.fin-panel > summary { list-style:none; cursor:pointer; margin-bottom:0; flex-wrap:wrap; }
+.fin-panel > summary::-webkit-details-marker { display:none; }
+.fin-panel[open] > summary { margin-bottom:16px; }
+.fin-panel .fin-chev { transition:transform .2s; color:var(--muted); }
+.fin-panel[open] .fin-chev { transform:rotate(180deg); }
+.fin-pill { background:rgba(245,197,66,.14); color:#fde68a; border:1px solid rgba(245,197,66,.35); padding:4px 12px; border-radius:50px; font-size:12px; font-weight:800; }
+.fin-tot { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+.fin-tot div { background:#0d1526; border:1px solid var(--border); border-radius:12px; padding:8px 14px; font-size:12px; color:var(--muted); font-weight:700; }
+.fin-tot b { display:block; color:#f1f5f9; font-size:15px; font-weight:900; }
+.fin-tbl td, .fin-tbl th { white-space:nowrap; font-size:13px; padding:9px 10px; }
+.fin-tbl .ch { font-family:'Courier New',monospace; font-size:11.5px; color:#a3e635; }
+.fin-tbl .gold { color:#f5c542; font-weight:900; }
+.fin-tbl .ok { color:#4ade80; font-weight:800; } .fin-tbl .no { color:#fbbf24; font-weight:800; }
+.fin-tbl small { display:block; color:var(--muted); font-size:10.5px; font-weight:600; }
+.fin-reopen { height:32px; padding:0 12px; border-radius:9px; border:1px solid rgba(147,51,234,.35); background:rgba(147,51,234,.12); color:#c084fc; font-family:inherit; font-weight:800; font-size:12px; cursor:pointer; }
+.fin-mark { font-size:10px; font-weight:800; padding:3px 9px; border-radius:50px; white-space:nowrap; text-decoration:none; background:rgba(245,197,66,.12); color:#fde68a; border:1px solid rgba(245,197,66,.35); }
+.fin-mark.open { background:rgba(147,51,234,.14); color:#c084fc; border-color:rgba(147,51,234,.35); }
 @media(max-width:1200px) { .filter-grid { grid-template-columns:1fr 1fr 1fr; } }
 @media(max-width:900px) {
     .stats-row { grid-template-columns:1fr 1fr; }
@@ -794,6 +841,75 @@ tbody tr:hover { background:rgba(34,197,94,.04); }
     <?php endif; ?>
 </div>
 
+<?php if ($canFinSection): ?>
+<!-- ══════ «التمويلات»: CLOSED FINANCINGS (marked «تم» on finance.php) ══════ -->
+<details class="panel fin-panel" id="finDone" <?= ($_GET['fin'] ?? '') === '1' ? 'open' : '' ?>>
+    <summary class="panel-title" style="justify-content:flex-start;">
+        💳 <?= $lang === 'ar' ? 'تمويلات منتهية' : 'Closed financings' ?>
+        <span class="fin-pill"><?= count($finDone) ?></span>
+        <?php if (can('page.finance')): ?><a href="finance.php?lang=<?= $lang ?>" class="fin-mark open" onclick="event.stopPropagation()">💳 <?= $lang === 'ar' ? 'صفحة التمويلات ←' : 'Financing page →' ?></a><?php endif; ?>
+        <span class="fin-chev" style="margin-inline-start:auto">▾</span>
+    </summary>
+    <?php if (!$finDone): ?>
+        <div class="empty"><?= $lang === 'ar' ? 'لا توجد تمويلات منتهية' . (($fFrom !== '' || $fTo !== '') ? ' في هذه الفترة' : ' بعد') : 'No closed financings' . (($fFrom !== '' || $fTo !== '') ? ' in this period' : ' yet') ?></div>
+    <?php else: ?>
+    <div class="fin-tot">
+        <div><?= $lang === 'ar' ? 'إجمالي القروض' : 'Total loans' ?><b><?= htmlspecialchars(fin_money($finTot['loan'], $lang)) ?></b></div>
+        <div><?= $lang === 'ar' ? 'إجمالي العمولات' : 'Total commission' ?><b style="color:#4ade80"><?= htmlspecialchars(fin_money($finTot['comm'], $lang)) ?></b></div>
+        <div><?= $lang === 'ar' ? 'عمولات وصلت' : 'Commission received' ?><b style="color:#f5c542"><?= htmlspecialchars(fin_money($finTot['got'], $lang)) ?></b></div>
+    </div>
+    <div style="overflow-x:auto;">
+    <table class="fin-tbl">
+        <thead><tr>
+            <th>#</th><th><?= $lang === 'ar' ? 'السيارة' : 'Car' ?></th><th><?= $lang === 'ar' ? 'العميل' : 'Customer' ?></th><th><?= $lang === 'ar' ? 'البنك' : 'Bank' ?></th>
+            <th><?= $lang === 'ar' ? 'القرض' : 'Loan' ?></th><th><?= $lang === 'ar' ? 'النسبة' : 'Rate' ?></th><th><?= $lang === 'ar' ? 'العمولة' : 'Commission' ?></th>
+            <th><?= $lang === 'ar' ? 'الاستلام' : 'Received' ?></th><th><?= $lang === 'ar' ? 'تاريخ الرخصة' : 'License date' ?></th><th><?= $lang === 'ar' ? 'أنهاه' : 'Closed by' ?></th>
+            <?php if ($canFinDone): ?><th></th><?php endif; ?>
+        </tr></thead>
+        <tbody>
+        <?php foreach ($finDone as $fd):
+            $fCar = trim(($fd['brand'] ?? '') . ' ' . ($fd['model'] ?? '') . ' ' . ($fd['car_year'] ?? ''));
+        ?>
+        <tr id="fin-<?= (int)$fd['id'] ?>">
+            <td><?= (int)$fd['id'] ?></td>
+            <td><?= htmlspecialchars($fCar !== '' ? $fCar : '#' . (int)$fd['car_id']) ?><small class="ch" dir="ltr"><?= htmlspecialchars($fd['chassis']) ?></small></td>
+            <td><?= htmlspecialchars($fd['customer_name']) ?></td>
+            <td><?= htmlspecialchars(fin_bank_label(['name_ar' => $fd['bank_ar'] ?? '', 'name_en' => $fd['bank_en'] ?? ''], $lang)) ?></td>
+            <td><?= htmlspecialchars(fin_money($fd['loan_amount'], $lang)) ?></td>
+            <td dir="ltr"><?= htmlspecialchars(sprintf('%.2f', (float)$fd['commission_rate'])) ?>%</td>
+            <td style="color:#4ade80;font-weight:900"><?= htmlspecialchars(fin_money($fd['commission_amount'], $lang)) ?><?= (int)$fd['commission_manual'] ? ' ✍️' : '' ?></td>
+            <td>
+                <span class="<?= (int)$fd['loan_received'] ? 'ok' : 'no' ?>"><?= (int)$fd['loan_received'] ? '✅' : '⏳' ?> <?= $lang === 'ar' ? 'القرض' : 'Loan' ?></span><br>
+                <span class="<?= (int)$fd['comm_received'] ? 'ok' : 'no' ?>"><?= (int)$fd['comm_received'] ? '✅' : '⏳' ?> <?= $lang === 'ar' ? 'العمولة' : 'Commission' ?></span>
+            </td>
+            <td class="gold" dir="ltr">📜 <?= !empty($fd['license_date']) ? htmlspecialchars(date('Y-m-d', strtotime($fd['license_date']))) : '—' ?></td>
+            <td><?= htmlspecialchars((string)$fd['done_by']) ?><small><?= htmlspecialchars(fin_when($fd['done_at'], $lang)) ?></small></td>
+            <?php if ($canFinDone): ?>
+            <td><button type="button" class="fin-reopen" data-fin-reopen="<?= (int)$fd['id'] ?>">🔓 <?= $lang === 'ar' ? 'إعادة فتح' : 'Reopen' ?></button></td>
+            <?php endif; ?>
+        </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+    </div>
+    <?php endif; ?>
+</details>
+<?php if ($canFinDone): ?>
+<script>
+document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-fin-reopen]'); if (!b) return;
+    if (!confirm(<?= json_encode($lang === 'ar' ? 'إعادة فتح هذا التمويل؟ سيرجع لصفحة التمويلات.' : 'Reopen this financing? It goes back to the financing page.', JSON_UNESCAPED_UNICODE) ?>)) return;
+    var fd = new FormData(); fd.append('csrf_token', <?= json_encode($csrfToken) ?>); fd.append('action', 'reopen'); fd.append('id', b.dataset.finReopen); fd.append('lang', <?= json_encode($lang) ?>);
+    b.disabled = true;
+    fetch('finance_action.php', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { if (j && j.ok) { var tr = document.getElementById('fin-' + b.dataset.finReopen); if (tr) tr.remove(); } else { b.disabled = false; alert((j && j.msg) || 'Error'); } })
+        .catch(function () { b.disabled = false; });
+});
+</script>
+<?php endif; ?>
+<?php endif; ?>
+
 <!-- ══════ SOLD CARS CARDS (NEW — respects filters) ══════ -->
 <div class="panel">
     <div class="panel-title" style="justify-content:flex-start;">
@@ -820,8 +936,19 @@ tbody tr:hover { background:rgba(34,197,94,.04); }
                     <div class="sold-car-year">📅 <?= htmlspecialchars($sc['car_year']) ?><?= !empty($sc['trim_name']) ? ' • ' . htmlspecialchars($sc['trim_name']) : '' ?></div>
                     <?php endif; ?>
                 </div>
+                <span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
                 <span class="sold-type-badge <?= $isCust ? 'customer' : 'dealer' ?>">
                     <?= $isCust ? $t[$lang]['customer'] : $t[$lang]['dealer'] ?>
+                </span>
+                <?php if (isset($finByCar[(int)($sc['car_id'] ?? 0)])): $fst = $finByCar[(int)$sc['car_id']]; ?>
+                <?php if ($fst === 'open' && can('page.finance')): ?>
+                <a class="fin-mark open" href="finance.php?lang=<?= $lang ?>">💳 <?= $lang === 'ar' ? 'تمويل مفتوح' : 'Open financing' ?></a>
+                <?php elseif ($fst === 'done' && $canFinSection): ?>
+                <a class="fin-mark" href="#finDone" onclick="document.getElementById('finDone').open = true">💳 <?= $lang === 'ar' ? 'تمويل منتهي' : 'Financing closed' ?></a>
+                <?php else: ?>
+                <span class="fin-mark">💳 <?= $lang === 'ar' ? 'ممول' : 'Financed' ?></span>
+                <?php endif; ?>
+                <?php endif; ?>
                 </span>
             </div>
 

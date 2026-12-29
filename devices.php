@@ -10,7 +10,7 @@ require_once __DIR__ . '/devices_helpers.php';
 
 $lang = ($_GET['lang'] ?? 'ar') === 'en' ? 'en' : 'ar';
 $ar   = $lang === 'ar';
-if (($_SESSION['role'] ?? '') !== 'admin') { header('Location: dashboard.php?lang=' . $lang . '&denied=1'); exit; }
+perm_require('page.devices');   // admins by default — can be given to others from the permission page
 if (empty($_SESSION['csrf_token'])) $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 $csrf = $_SESSION['csrf_token'];
 dev_tables($pdo);
